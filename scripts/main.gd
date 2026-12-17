@@ -19,7 +19,7 @@ var unlocked = 0
 var placements = []
 var history = []
 var selected = 0
-var rotation = 0
+var cargo_rotation = 0
 var result = {}
 var beat = 0
 var playing = false
@@ -49,7 +49,7 @@ func _load_level(n: int):
 		placements.append({"at":-1,"rot":0})
 	history.clear()
 	selected = 0
-	rotation = 0
+	cargo_rotation = 0
 	result = {}
 	beat = 0
 	playing = false
@@ -187,8 +187,8 @@ func _draw():
 				draw_line(rp-Vector2(0,21),rp-Vector2(0,21)+v*20,Color("#13212a"),4,true)
 				draw_circle(rp-Vector2(0,21)+v*20,4,Color("#13212a"))
 	if hover_cell >= 0 and result.is_empty():
-		var ok = Rules.legal(level,placements,selected,hover_cell,rotation)
-		for cell in Rules.footprint(level.pieces[selected],hover_cell,rotation):
+		var ok = Rules.legal(level,placements,selected,hover_cell,cargo_rotation)
+		for cell in Rules.footprint(level.pieces[selected],hover_cell,cargo_rotation):
 			if cell >= 0:
 				var p = _iso(cell)
 				_diamond(p,Color(0.4,0.8,0.8,0.12) if ok else Color(0.9,0.3,0.3,0.12),CYAN if ok else RED,0.97)
@@ -212,7 +212,7 @@ func _draw():
 		_text(r.position+Vector2(58,43),"PLACED" if int(placements[j].at)>=0 else "UNPLACED",13,CYAN if int(placements[j].at)>=0 else MUTED)
 	_button("rotate",Rect2(877,397,168,40),"Rotate [R]",result.is_empty())
 	_button("remove",Rect2(1057,397,170,40),"Remove [Del]",result.is_empty())
-	_text(Vector2(878,463),"ORIENTATION: "+["EAST","SOUTH","WEST","NORTH"][rotation],15,MUTED)
+	_text(Vector2(878,463),"ORIENTATION: "+["EAST","SOUTH","WEST","NORTH"][cargo_rotation],15,MUTED)
 	_text(Vector2(878,492),"FIELD NOTES",16,AMBER)
 	_wrap(str(level.hint),Vector2(878,516),342,15,MUTED)
 	_text(Vector2(878,611),"STATE  /  "+str(state.command),16,CYAN)
@@ -248,14 +248,14 @@ func _snapshot():
 func _place(cell: int):
 	if not result.is_empty() or cell<0:
 		return
-	if Rules.legal(level,placements,selected,cell,rotation):
+	if Rules.legal(level,placements,selected,cell,cargo_rotation):
 		_snapshot()
-		placements[selected] = {"at":cell,"rot":rotation}
+		placements[selected] = {"at":cell,"rot":cargo_rotation}
 		message = "Cargo placed. Arrange the remaining crates or begin inspection."
 		for j in range(placements.size()):
 			if int(placements[j].at)<0:
 				selected=j
-				rotation=0
+				cargo_rotation=0
 				break
 	else:
 		message = "That footprint does not fit. Use an unoccupied marked socket."
@@ -300,10 +300,10 @@ func _step():
 func _action(id: String):
 	if id.begins_with("crate"):
 		selected=int(id.substr(5))
-		rotation=int(placements[selected].rot)
+		cargo_rotation=int(placements[selected].rot)
 	else:
 		match id:
-			"rotate": rotation=posmod(rotation+1,4) if int(level.pieces[selected].size)==2 else 0
+			"rotate": cargo_rotation=posmod(cargo_rotation+1,4) if int(level.pieces[selected].size)==2 else 0
 			"remove": _remove()
 			"previous": _load_level(index-1)
 			"next": _load_level(index+1)
@@ -311,7 +311,7 @@ func _action(id: String):
 			"undo":
 				if not history.is_empty() and result.is_empty():
 					placements=history.pop_back()
-					rotation=int(placements[selected].rot)
+					cargo_rotation=int(placements[selected].rot)
 			"run": _start()
 			"back":
 				playing=false

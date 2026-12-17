@@ -31,8 +31,8 @@ var hover_cell = -1
 
 func _ready():
 	font = ThemeDB.fallback_font
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
-	if not parsed is Array or parsed.is_empty():
+	var parsed = Rules.load_levels()
+	if parsed.is_empty():
 		push_error("Missing level data")
 		return
 	levels = parsed
@@ -188,7 +188,10 @@ func _draw():
 				draw_circle(rp-Vector2(0,21)+v*20,4,Color("#13212a"))
 	if hover_cell >= 0 and result.is_empty():
 		var ok = Rules.legal(level,placements,selected,hover_cell,rotation)
-		_diamond(_iso(hover_cell),Color(0,0,0,0),CYAN if ok else RED,0.97)
+		for cell in Rules.footprint(level.pieces[selected],hover_cell,rotation):
+			if cell >= 0:
+				var p = _iso(cell)
+				_diamond(p,Color(0.4,0.8,0.8,0.12) if ok else Color(0.9,0.3,0.3,0.12),CYAN if ok else RED,0.97)
 	_text(Vector2(34,130),"INSPECTION DECK  /  6 × 6",17,MUTED)
 	_text(Vector2(36,565),"MOVEMENT LOOP",16,AMBER)
 	for j in range(level.program.size()):

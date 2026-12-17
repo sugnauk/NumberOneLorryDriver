@@ -3,6 +3,18 @@ extends RefCounted
 const N = 6
 const DIRS = [Vector2i(1,0), Vector2i(0,1), Vector2i(-1,0), Vector2i(0,-1)]
 
+static func load_levels() -> Array:
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
+	if not parsed is Array:
+		return []
+	for level in parsed:
+		for field in ["sockets","seals","hazards"]:
+			var cells = []
+			for cell in level[field]:
+				cells.append(int(cell))
+			level[field] = cells
+	return parsed
+
 static func footprint(piece: Dictionary, at: int, rot: int) -> Array:
 	if at < 0 or at >= N*N:
 		return [-1]

@@ -1,8 +1,12 @@
 extends SceneTree
 const Rules = preload("res://scripts/rules.gd")
 func _initialize():
-	var levels = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
+	var levels = Rules.load_levels()
 	var errors = 0
+	if levels.size() != 20:
+		printerr("Expected 20 levels")
+		quit(1)
+		return
 	for level in levels:
 		var placed = []
 		for piece in level.pieces:

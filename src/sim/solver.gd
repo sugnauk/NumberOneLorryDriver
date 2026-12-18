@@ -198,9 +198,20 @@ func _support_keys(i: int, pl: Dictionary) -> PackedInt32Array:
 	return out
 
 
+## The lazy search assumes cargo never moves once placed. That only fails
+## when belts can carry wheeled crates, or turntables can turn an arrow crate;
+## those levels use exhaustive (brute force) search instead.
 func uses_belts() -> bool:
+	var belts := false
+	var spins := false
 	for t in L.tiles:
-		if t == Level.BELT:
+		belts = belts or t == Level.BELT
+		spins = spins or t == Level.SPIN_CW or t == Level.SPIN_CCW
+	for i in range(L.pieces.size()):
+		var p: Dictionary = L.pieces[i]
+		if belts and p.kind == "wheel":
+			return true
+		if spins and p.kind == "arrow" and L.shapes[i][0].size() == 1:
 			return true
 	return false
 

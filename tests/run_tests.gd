@@ -192,11 +192,20 @@ func _test_save() -> void:
 func _test_cross_check() -> void:
 	var camp := Campaign.load_campaign()
 	var n := 0
+	var moving := 0
 	for lv in camp.levels:
-		if n >= (2 if quick else 4):
+		if n >= (2 if quick else 6):
 			break
 		if lv.pieces.size() > 5:
 			continue
+		# a couple of levels with belts or turntables, where the inspector is moved by the floor
+		var floor_moves := "".join(lv.map).contains(">") or "".join(lv.map).contains("@") or "".join(lv.map).contains("&")
+		if n >= 3 and not floor_moves:
+			continue
+		if floor_moves:
+			if moving >= 2:
+				continue
+			moving += 1
 		n += 1
 		var L = Level.from_dict(lv)
 		var lazy = Solver.new(L)

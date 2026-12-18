@@ -117,7 +117,7 @@ class PieceThumb extends Control:
 			mx = maxi(mx, v.x)
 			my = maxi(my, v.y)
 		var origin := (size - Vector2(mx + 1, my + 1) * cell) * 0.5
-		var col := Style.piece_color(piece, index)
+		var col := Style.piece_color(piece, index).lightened(0.3)  # match the sunlit tops on the board
 		if placed:
 			col = col.darkened(0.55)
 		for v in shape:
@@ -139,6 +139,9 @@ class PieceThumb extends Control:
 			"parcel":
 				draw_line(c - Vector2(s, 0), c + Vector2(s, 0), Color("#f3e4bf"), 2)
 				draw_line(c - Vector2(0, s), c + Vector2(0, s), Color("#f3e4bf"), 2)
+				if int(piece.get("deliver", 0)) > 0:
+					var f := get_theme_default_font()
+					draw_string(f, r.position + Vector2(0, r.size.y * 0.8), str(int(piece.deliver)), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(r.size.y * 0.75), Style.AMBER)
 			"crystal":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.2), c + Vector2(s * 0.7, 0), c + Vector2(0, s * 1.2), c + Vector2(-s * 0.7, 0)]), Color("#e8fffd"))
 			"phase":

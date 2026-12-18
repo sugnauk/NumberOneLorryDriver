@@ -70,11 +70,20 @@ func _initialize() -> void:
 	
 		var sp_left := []
 		var sp_late := []   # crystals: never on the route, placed afterwards
+		var decided_pads := {}
 		for sp in specials:
-			if str(sp.get("kind", "")) == "crystal":
+			if str(sp.get("kind", "")) == "parcel" and int(sp.get("deliver", 0)) > 0:
+				# addressed parcels sit on their delivery bay in the intended solution
+				for pad in base.pads:
+					if int(pad.id) == int(sp.deliver):
+						var dp: Dictionary = sp.duplicate(true)
+						dp["rot"] = 0
+						decided_pads[pad.at] = dp
+			elif str(sp.get("kind", "")) == "crystal":
 				sp_late.append(sp.duplicate(true))
 			else:
 				sp_left.append(sp.duplicate(true))
+		decided.merge(decided_pads)
 		var sp_cells := {}
 		var lv: Dictionary
 		var sim
@@ -212,7 +221,7 @@ func _initialize() -> void:
 				var t: int = base.tile(c)
 				if r.doors.has(c):
 					row += "D"
-				elif t != Level.FLOOR and t != Level.PLATE:
+				elif t != Level.FLOOR and t != Level.PLATE and not (t == Level.PAD and r.sp.has(c)):
 					row += "#" if t == Level.WALL else str(d.map[y])[x]
 				elif r.free.has(c):
 					row += "."
@@ -223,7 +232,7 @@ func _initialize() -> void:
 					elif p.kind == "toggle":
 						row += "u" if str(p.get("group", "a")) == "b" else "t"
 					else:
-						row += ("j" if p.kind == "phase" and int(p.get("phase", 0)) == 1 else {"parcel": "p", "crystal": "k", "clock": "z", "phase": "y", "wheel": "w"}.get(p.kind, "?"))
+						row += ("j" if p.kind == "phase" and int(p.get("phase", 0)) == 1 else {"parcel": ["p", "r", "l"][clampi(int(p.get("deliver", 0)), 0, 2)], "crystal": "k", "clock": "z", "phase": "y", "wheel": "w"}.get(p.kind, "?"))
 				else:
 					row += "x"
 			rows.append(row)

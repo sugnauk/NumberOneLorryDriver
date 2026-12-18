@@ -450,6 +450,18 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 				var cf := _model("clock_face")
 				cf.position = Vector3(off.x, top + 0.0, off.y)
 				body.add_child(cf)
+		"parcel":
+			if int(piece.deliver) > 0:
+				for off in cells:
+					var tag := Label3D.new()
+					tag.text = str(int(piece.deliver))
+					tag.font_size = 110
+					tag.pixel_size = 0.004
+					tag.outline_size = 18
+					tag.modulate = Style.AMBER
+					tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+					tag.position = Vector3(off.x, top + 0.25, off.y)
+					body.add_child(tag)
 		"phase", "toggle":
 			for off in cells:
 				var lbl := Label3D.new()

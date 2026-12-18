@@ -44,6 +44,9 @@ var chosen: Array = []
 var chosen_idx: Array = []
 var same_as_prev: Array = []
 var node_limit := 2000000
+var time_limit_ms := 0         # 0 = no limit; otherwise the search stops (incomplete) after this long
+var _deadline := 0
+var _pack_calls := 0
 var nodes := 0
 var leaves := 0
 var arrangements := 0
@@ -200,6 +203,7 @@ func uses_belts() -> bool:
 
 func solve() -> Dictionary:
 	var t0 := Time.get_ticks_msec()
+	_deadline = t0 + time_limit_ms if time_limit_ms > 0 else 0
 	var used := mode
 	if used == "auto":
 		used = "brute" if uses_belts() else "lazy"
@@ -235,6 +239,8 @@ func _min_turns() -> int:
 
 
 func _stop() -> bool:
+	if _deadline > 0 and complete and Time.get_ticks_msec() > _deadline:
+		complete = false
 	return not complete or (stop_at_first and wins > 0)
 
 
@@ -434,6 +440,11 @@ func _lazy_leaf(s) -> void:
 ## it empty (spending slack). Cells holding a class proxy must be covered by a
 ## piece of that class; required (support) cells must be covered.
 func _pack(pos: int, slack: int, counts: Array, placed: Array) -> bool:
+	_pack_calls += 1
+	if _deadline > 0 and (_pack_calls & 1023) == 0 and Time.get_ticks_msec() > _deadline:
+		complete = false
+	if not complete:
+		return false
 	var k := pos
 	while k < nkeys and (occ[k] != 0 or empty[k] != 0):
 		k += 1

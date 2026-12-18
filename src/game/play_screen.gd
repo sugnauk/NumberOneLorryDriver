@@ -384,7 +384,16 @@ func _refresh_goals(snap) -> void:
 		var sc: int = snap.scanned.size() if snap != null else 0
 		chips.append(["Parcels scanned %d/%d" % [sc, parcels], sc == parcels, "Each priority parcel must be scanned."])
 	if L.pads.size() > 0:
-		chips.append(["Deliver to bays", false, "Cargo with a bay number must finish on that bay."])
+		# count bays holding the parcel addressed to them (placements while editing, snapshot in playback)
+		var pl: Array = snap.place if snap != null else _full_place()
+		var ok := 0
+		for pad in L.pads:
+			for i in range(L.pieces.size()):
+				var pp = pl[i] if i < pl.size() else null
+				if pp != null and int(L.pieces[i].deliver) == int(pad.id) and int(pp.get("layer", 0)) == 0 and L.cells_of(i, pp).has(pad.at):
+					ok += 1
+					break
+		chips.append(["Bays filled %d/%d" % [ok, L.pads.size()], ok == L.pads.size(), "A parcel marked with a bay number must finish on that bay."])
 	var has_crystal := false
 	for p in L.pieces:
 		has_crystal = has_crystal or p.kind == "crystal"

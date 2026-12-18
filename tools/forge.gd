@@ -176,7 +176,7 @@ func _initialize() -> void:
 			L = Level.from_dict(lv)
 		var solver = Solver.new(L)
 		solver.node_limit = node_limit
-		solver.time_limit_ms = maxi(8000, mini(30000, budget_ms - (Time.get_ticks_msec() - t_start)))
+		solver.time_limit_ms = maxi(5000, mini(12000, budget_ms - (Time.get_ticks_msec() - t_start)))
 		var r: Dictionary = solver.solve()
 		if not r.complete:
 			print("  (incomplete search, %d nodes)" % r.nodes)

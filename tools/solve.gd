@@ -1,6 +1,6 @@
 extends SceneTree
 ## Design tool. Usage:
-##   godot --headless --path . --script tools/solve.gd -- [level-id|file.json] [--limit N] [--trace]
+##   godot --headless --path . --script tools/solve.gd -- [level-id|file.json] [--limit N] [--ms N] [--trace]
 ## With no argument every campaign level is solved and summarised.
 ## A .json argument may hold a single level or {"levels": [...]}.
 
@@ -16,12 +16,15 @@ func _initialize() -> void:
 	var want := ""
 	var trace := false
 	var mode := "auto"
+	var ms := 0
 	var i := 0
 	while i < args.size():
 		if args[i] == "--limit":
 			limit = int(args[i + 1]); i += 1
 		elif args[i] == "--mode":
 			mode = args[i + 1]; i += 1
+		elif args[i] == "--ms":
+			ms = int(args[i + 1]); i += 1
 		elif args[i] == "--trace":
 			trace = true
 		else:
@@ -43,6 +46,7 @@ func _initialize() -> void:
 		var solver = Solver.new(L)
 		solver.node_limit = limit
 		solver.mode = mode
+		solver.time_limit_ms = ms
 		var r: Dictionary = solver.solve()
 		var line := "%-6s %-24s %s arr=%-8d wins=%-6d classes=%-3d min=%-3d diff=%-4s %s %dms" % [
 			L.id, L.title.substr(0, 24), r.mode.substr(0,1), r.arrangements, r.wins, r.classes, r.min_turns,

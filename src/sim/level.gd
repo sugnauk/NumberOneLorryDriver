@@ -173,6 +173,8 @@ func _parse_crew(list: Array) -> Array:
 			if not INSTRUCTIONS.has(s):
 				errors.append("Unknown instruction " + s)
 			prog.append(s)
+		if str(insp.get("name", "")) == "dog" and prog.has("S"):
+			errors.append("Sniffer dogs can't use the scanner (S)")
 		if prog.is_empty():
 			errors.append("Inspector without program")
 			prog.append("W")

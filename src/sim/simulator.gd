@@ -83,6 +83,7 @@ func _init(level, placements: Array, record_history := true, lazy_oracle = null)
 	gate_open.resize(L.groups.size())
 	group_solid.fill(true)
 	_reset_board()
+	_sniff()
 	if aborted:
 		done = true
 	if record:
@@ -266,6 +267,7 @@ func _begin_shift() -> void:
 	done = false
 	_spawn_crew()
 	_reset_board()
+	_sniff()
 	_ev("shift", -1, Vector2i(-1, -1), {"shift": shift})
 
 
@@ -292,7 +294,33 @@ func _fail(reason: String, c := Vector2i(-1, -1)) -> void:
 
 func _name(k: int) -> String:
 	var n := str(crew[k].name)
+	if n == "dog":
+		return "Biscuit the sniffer dog"
 	return "The " + n.capitalize()
+
+
+func is_dog(k: int) -> bool:
+	return str(crew[k].name) == "dog"
+
+
+## Sniffer dogs smell contraband anywhere in the 3x3 square around them, at
+## any height and straight through other cargo.
+func _sniff() -> void:
+	for k in range(insp.size()):
+		var a: Dictionary = insp[k]
+		if a.gone or not is_dog(k) or done:
+			continue
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var c := Vector2i(int(a.x) + dx, int(a.y) + dy)
+				for l in range(Level.MAX_LAYERS):
+					var i := piece_at(c, l)
+					if aborted:
+						return
+					if i >= 0 and L.pieces[i].kind == "contraband":
+						_ev("sniffed", k, c, {"piece": i})
+						_fail("Turn %d: Biscuit the sniffer dog smelled the %s. Caught red-handed." % [turn, contraband_name(i)], c)
+						return
 
 
 # --- inspector actions -----------------------------------------------------
@@ -331,7 +359,7 @@ func _enter(k: int, c: Vector2i) -> void:
 	var t: int = L.tile(c)
 	if int(a.h) != L.fh(c):
 		return
-	if t == Level.SEAL and not stamped.has(c):
+	if t == Level.SEAL and not stamped.has(c) and not is_dog(k):
 		stamped[c] = turn
 		_ev("stamp", k, c)
 	elif t == Level.DOOR:
@@ -708,6 +736,9 @@ func step_turn() -> void:
 			a.instr = "X"
 		else:
 			_execute(k, ins)
+	if not done and not aborted:
+		# 2b. sniffer dogs check the 3x3 around them
+		_sniff()
 	if not done and not aborted:
 		# 3. board mechanisms (belts, turntables) unless the clock is stopped
 		if frozen == 0:

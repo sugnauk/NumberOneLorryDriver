@@ -79,6 +79,16 @@ Every turn is resolved in this exact order:
 | magnet | Solid. Pulled towards magnet plates during the mechanisms step. |
 | contraband | Solid. Fictional smuggled goods: if an inspector bumps or scans it, you are caught and the level fails. Hide it behind other cargo or out of every scan line. |
 
+## Sniffer dogs
+
+An inspector named `dog` is Biscuit, a clockwork sniffer dog. It walks its
+programme like any inspector and must leave through a door too, but it cannot
+use the scanner (S) and does not stamp seals. When it arrives and again every
+turn, right after the inspectors act (step 2), it sniffs the 3×3 square
+around itself, at every height and straight through other cargo. Contraband
+anywhere in that square means you are caught. Crates cannot hide contraband
+from a dog: only distance can.
+
 ## Magnets
 
 Magnet plates (`%`) are fictional electromagnets set into the floor. During

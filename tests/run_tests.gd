@@ -160,6 +160,18 @@ func _test_rules() -> void:
 	L = _lv(["#######", "#S....#", "#.....#", "#.....#", "###D###"], ["S", "F"], [{"shape": [[0, 0]], "kind": "contraband"}, {"shape": [[0, 0]]}])
 	s = _run(L, [{"x": 1, "y": 3, "rot": 0, "layer": 0}, {"x": 1, "y": 2, "rot": 0, "layer": 0}])
 	check(s.fail.find("Caught") < 0, "a crate in front hides the contraband from the scanner: " + s.fail)
+	# sniffer dogs smell contraband in the 3x3 around them, through crates
+	var dogmap := ["#######", "#.....D", "#.....#", "#.....#", "#######"]
+	var dog := {"name": "dog", "at": [1, 1], "dir": 0, "program": ["F"]}
+	L = Level.from_dict({"map": dogmap, "turns": 20, "inspectors": [dog], "pieces": [{"shape": [[0, 0]], "kind": "contraband"}, {"shape": [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]}]})
+	s = _run(L, [{"x": 4, "y": 3, "rot": 0, "layer": 0}, {"x": 1, "y": 2, "rot": 0, "layer": 0}])
+	check(s.won, "contraband two rows from the dog's path goes unsmelled: " + s.fail)
+	s = _run(L, [{"x": 4, "y": 2, "rot": 0, "layer": 0}, {"x": 1, "y": 3, "rot": 0, "layer": 0}])
+	check(not s.won and s.fail.contains("sniffer dog") and s.fail_turn == 2, "the dog smells contraband next to its path on turn 2: " + s.fail)
+	L = Level.from_dict({"map": ["#######", "#..*..D", "#######"], "turns": 20, "inspectors": [dog], "pieces": []})
+	s = _run(L, [])
+	check(not s.won and s.fail.contains("seal"), "dogs can't stamp seals: " + s.fail)
+	check(not Level.from_dict({"map": dogmap, "inspectors": [{"name": "dog", "at": [1, 1], "program": ["S"]}], "pieces": []}).errors.is_empty(), "dogs can't scan")
 	# magnet tiles pull magnetic crates one cell per turn along a clear line
 	L = _lv(["#######", "#E....D", "#.%...#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
 	s = _run(L, [{"x": 4, "y": 2, "rot": 0, "layer": 0}])

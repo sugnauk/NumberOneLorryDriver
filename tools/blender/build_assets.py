@@ -600,6 +600,24 @@ def build_inspectors():
     sphere(0.03, (0, 0, 1.11), mat("seal_red", emit=2.0), segs=8, rings=6)
     export("inspector_algorithm")
 
+    # Biscuit, the clockwork sniffer dog: spaniel ears, wagging-key tail, hi-vis jacket.
+    reset()
+    cyl(0.2, 0.06, (0, 0, 0.03), mat("steel_dark"), verts=16)                              # base disc
+    box((0.44, 0.2, 0.18), (-0.02, 0, 0.3), mat("kraft"), bevel=0.06)                        # body
+    box((0.3, 0.22, 0.1), (-0.02, 0, 0.36), mat("hivis_orange"), bevel=0.03)                  # jacket
+    for lx in (-0.16, 0.12):
+        for ly in (-0.07, 0.07):
+            cyl(0.035, 0.2, (lx, ly, 0.12), mat("kraft"), verts=8)                         # legs
+    box((0.2, 0.17, 0.17), (0.25, 0, 0.45), mat("kraft"), bevel=0.05)                        # head
+    box((0.12, 0.11, 0.09), (0.38, 0, 0.42), mat("kraft"), bevel=0.03)                       # snout
+    sphere(0.03, (0.445, 0, 0.44), mat("black"), segs=8, rings=6)                            # nose
+    for cy in (-1, 1):
+        sphere(0.02, (0.34, cy * 0.05, 0.5), mat("black"), segs=6, rings=4)                  # eyes
+        box((0.12, 0.03, 0.16), (0.22, cy * 0.1, 0.42), mat("wood_dark"), bevel=0.02)        # floppy ears
+    cyl(0.025, 0.16, (-0.27, 0, 0.42), mat("brass", metal=0.8, rough=0.3), verts=6, rot=(0, -0.6, 0))  # tail key
+    box((0.02, 0.1, 0.05), (-0.32, 0, 0.5), mat("brass", metal=0.8, rough=0.3))
+    export("inspector_dog")
+
 
 BUILDERS = [build_crate, build_pallet, build_parcel, build_crystal, build_wheels, build_arrow_sign, build_clock,
             build_floor_tile, build_wall_segment, build_wall_post, build_door, build_seal_pad, build_conveyor,

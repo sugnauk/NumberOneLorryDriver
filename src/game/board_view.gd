@@ -634,6 +634,16 @@ func _build_inspectors() -> void:
 		tag.outline_size = 14
 		tag.modulate = Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER)
 		root.add_child(tag)
+		if str(d.name) == "dog":
+			# the 3x3 the dog can smell, painted faintly on the floor around it
+			var zone := MeshInstance3D.new()
+			var zm := PlaneMesh.new()
+			zm.size = Vector2(2.94, 2.94)
+			zone.mesh = zm
+			zone.material_override = _mat(Style.INSPECTOR_COLORS["dog"], 0.16, 0.3, true)
+			zone.position = Vector3(0, 0.025, 0)
+			zone.name = "sniff_zone"
+			root.add_child(zone)
 		insp_root.add_child(root)
 		insp_nodes.append(root)
 
@@ -863,7 +873,7 @@ func play_events(s: Dictionary) -> void:
 				_burst(Vector3(int(ev.at[0]), 0.1, int(ev.at[1])), Style.GREEN, 18)
 			"crystal":
 				_burst(Vector3(int(ev.at[0]), 0.5, int(ev.at[1])), Color("#8ee8e0"), 40)
-			"caught":
+			"caught", "sniffed":
 				_burst(Vector3(int(ev.at[0]), 0.8, int(ev.at[1])), Color("#e0443a"), 36)
 			"parcel":
 				_burst(Vector3(int(ev.at[0]), 0.6, int(ev.at[1])), Style.AMBER, 16)

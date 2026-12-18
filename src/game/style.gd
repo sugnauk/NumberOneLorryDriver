@@ -54,11 +54,11 @@ const INSTR_GLYPH := {
 const INSPECTOR_TITLES := {
 	"rookie": "The Rookie", "jobsworth": "The Jobsworth", "perfectionist": "The Perfectionist",
 	"veteran": "The Veteran", "manager": "The Department Manager", "chief": "The Chief Inspector",
-	"algorithm": "The Algorithm",
+	"algorithm": "The Algorithm", "dog": "Biscuit (sniffer dog)",
 }
 const INSPECTOR_COLORS := {
 	"rookie": Color("#f2c230"), "jobsworth": Color("#f07a2a"), "perfectionist": Color("#9aa3b0"),
-	"veteran": Color("#9c6b43"), "manager": Color("#3d5fa8"), "chief": Color("#e9e4d6"), "algorithm": Color("#5cc8d8"),
+	"veteran": Color("#9c6b43"), "manager": Color("#3d5fa8"), "chief": Color("#e9e4d6"), "algorithm": Color("#5cc8d8"), "dog": Color("#d69a52"),
 }
 
 static var _theme: Theme

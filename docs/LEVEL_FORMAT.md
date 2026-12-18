@@ -47,7 +47,7 @@ The level editor (Workshop) reads and writes the same format.
 ## Inspectors
 
 `name` picks the character (rookie, jobsworth, perfectionist, veteran,
-manager, chief, algorithm). `at` is the start tile, `dir` 0–3 is east, south,
+manager, chief, algorithm, or `dog` for a sniffer dog). `at` is the start tile, `dir` 0–3 is east, south,
 west, north. `program` is a list of instruction codes (see RULES.md).
 `period` (default 1) makes the inspector act every N turns, starting on turn
 `offset + 1`.

@@ -14,7 +14,7 @@ const Solver = preload("res://src/sim/solver.gd")
 const Style = preload("res://src/game/style.gd")
 
 const SAVE_DIR := "user://levels"
-const NAMES := ["rookie", "jobsworth", "perfectionist", "veteran", "manager", "chief", "algorithm"]
+const NAMES := ["rookie", "jobsworth", "perfectionist", "veteran", "manager", "chief", "algorithm", "dog"]
 const KINDS := ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet", "contraband"]
 const TILE_TOOLS := [
 	[".", "Floor"], ["#", "Wall"], ["D", "Door"], ["*", "Seal"], [">", "Belt →"], ["v", "Belt ↓"],

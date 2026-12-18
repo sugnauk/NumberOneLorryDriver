@@ -306,6 +306,8 @@ func _build_programs(shift := 0) -> void:
 		head.add_child(Style.label(who, 20, Style.INK, true, true))
 		box.add_child(head)
 		var note := "Loops this programme" if int(d.period) == 1 else "Acts every %d turns (from turn %d)" % [int(d.period), int(d.offset) + 1]
+		if str(d.name) == "dog":
+			note += ". Sniffs the 3×3 around it every turn"
 		box.add_child(Style.label(note, 14, Style.MUTED))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 4)
@@ -786,7 +788,7 @@ func _sound_for(snap: Dictionary) -> void:
 			"stamp": name = "stamp"
 			"scan": name = "scan"
 			"parcel": name = "parcel_ok"
-			"crystal", "caught": name = "crystal"
+			"crystal", "caught", "sniffed": name = "crystal"
 			"arrow": name = "arrow"
 			"toggle": name = "toggle"
 			"clock": name = "clock"

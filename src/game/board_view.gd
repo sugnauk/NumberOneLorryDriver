@@ -553,6 +553,25 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 				a.position = Vector3(off.x, top + 0.01, off.y)
 				a.rotation.y = -int(piece.dir) * PI / 2
 				body.add_child(a)
+		"contraband":
+			for off in cells:
+				# a tarpaulin over the crate and a stencilled question mark
+				var tarp := MeshInstance3D.new()
+				var tm := BoxMesh.new()
+				tm.size = Vector3(0.9, 0.05, 0.9)
+				tarp.mesh = tm
+				tarp.material_override = _mat(Color("#3d4a3a"))
+				tarp.position = Vector3(off.x, top + 0.02, off.y)
+				body.add_child(tarp)
+				var q := Label3D.new()
+				q.text = "?"
+				q.font_size = 120
+				q.pixel_size = 0.004
+				q.outline_size = 0
+				q.rotation.x = -PI / 2
+				q.modulate = Style.AMBER
+				q.position = Vector3(off.x, top + 0.06, off.y)
+				body.add_child(q)
 		"clock":
 			for off in cells:
 				var cf := _model("clock_face")
@@ -844,6 +863,8 @@ func play_events(s: Dictionary) -> void:
 				_burst(Vector3(int(ev.at[0]), 0.1, int(ev.at[1])), Style.GREEN, 18)
 			"crystal":
 				_burst(Vector3(int(ev.at[0]), 0.5, int(ev.at[1])), Color("#8ee8e0"), 40)
+			"caught":
+				_burst(Vector3(int(ev.at[0]), 0.8, int(ev.at[1])), Color("#e0443a"), 36)
 			"parcel":
 				_burst(Vector3(int(ev.at[0]), 0.6, int(ev.at[1])), Style.AMBER, 16)
 			"exit":

@@ -77,6 +77,7 @@ Every turn is resolved in this exact order:
 | clock | Solid. A bump stops the clock (and belts and turntables) for two turns. |
 | tall | Solid and two layers high: it cannot be climbed. |
 | magnet | Solid. Pulled towards magnet plates during the mechanisms step. |
+| contraband | Solid. Fictional smuggled goods: if an inspector bumps or scans it, you are caught and the level fails. Hide it behind other cargo or out of every scan line. |
 
 ## Magnets
 

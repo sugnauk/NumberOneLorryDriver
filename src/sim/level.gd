@@ -19,7 +19,7 @@ const DECK = 9
 const PAD = 10
 const MAGNET = 11
 
-const KINDS = ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet"]
+const KINDS = ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet", "contraband"]
 const INSTRUCTIONS = ["F", "B", "L", "R", "U", "W", "D", "S", "C", "X"]
 const MAX_LAYERS = 3  # cargo layers 0..1, inspector may stand at height 2
 

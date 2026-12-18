@@ -135,7 +135,7 @@ static func _piece_name(piece: Dictionary) -> String:
 		return piece.label
 	return {"crate": "That crate", "arrow": "That arrow crate", "phase": "That phase crate",
 		"toggle": "That toggle crate", "wheel": "That wheeled crate", "parcel": "That parcel",
-		"crystal": "That crystal", "clock": "That clock crate", "tall": "That tall crate"}.get(piece.kind, "That cargo")
+		"crystal": "That crystal", "contraband": "That crate", "clock": "That clock crate", "tall": "That tall crate"}.get(piece.kind, "That cargo")
 
 
 # --- helpers ---------------------------------------------------------------
@@ -269,6 +269,17 @@ func _begin_shift() -> void:
 	_ev("shift", -1, Vector2i(-1, -1), {"shift": shift})
 
 
+## What the smuggled goods are (fictional and silly): the piece's label,
+## or a default picked from its index.
+func contraband_name(i: int) -> String:
+	var lbl := str(L.pieces[i].label)
+	if lbl != "":
+		return lbl
+	var goods := ["undeclared garden gnomes", "black-market Stilton", "unlicensed bagpipes",
+		"bootleg custard creams", "smuggled novelty teapots", "contraband bunting"]
+	return goods[i % goods.size()]
+
+
 func _fail(reason: String, c := Vector2i(-1, -1)) -> void:
 	if L.shifts.size() > 1:
 		reason = "Shift %d of %d — %s" % [shift + 1, L.shifts.size(), reason]
@@ -303,6 +314,9 @@ func _bump(k: int, c: Vector2i, layer: int) -> void:
 		"crystal":
 			_ev("crystal", k, c, {"piece": i})
 			_fail("Turn %d: %s jostled an unstable crystal." % [turn, _name(k)], c)
+		"contraband":
+			_ev("caught", k, c, {"piece": i})
+			_fail("Turn %d: %s bumped the crate of %s. The lid came off. Caught red-handed." % [turn, _name(k), contraband_name(i)], c)
 		"clock":
 			frozen = 2
 			_ev("clock", k, c, {"piece": i})
@@ -390,6 +404,10 @@ func _scan(k: int) -> void:
 				scanned[i] = turn
 			_ev("scan", k, c, hit)
 			_ev("parcel", k, c, {"piece": i})
+		elif i >= 0 and L.pieces[i].kind == "contraband":
+			_ev("scan", k, c, hit)
+			_ev("caught", k, c, {"piece": i})
+			_fail("Turn %d: %s scanned the crate of %s. Nothing to declare? Caught red-handed." % [turn, _name(k), contraband_name(i)], c)
 		elif i >= 0 and L.pieces[i].kind == "crystal":
 			_ev("scan", k, c, hit)
 			_ev("crystal", k, c, {"piece": i})

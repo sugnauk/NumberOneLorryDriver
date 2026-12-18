@@ -150,6 +150,16 @@ func _test_rules() -> void:
 			{"name": "jobsworth", "at": [1, 2], "dir": 0, "program": ["F"]}]}
 	s = _run(Level.from_dict(d), [])
 	check(not s.won, "an inspector who never reaches the door fails the shift")
+	# contraband: caught if bumped or scanned, safe if hidden behind other cargo
+	L = _lv(["#####", "#E..D", "#####"], ["F"], [{"shape": [[0, 0]], "kind": "contraband", "label": "garden gnomes"}])
+	s = _run(L, [{"x": 3, "y": 1, "rot": 0, "layer": 0}])
+	check(not s.won and s.fail.contains("garden gnomes") and s.fail.contains("Caught"), "bumping contraband gets you caught: " + s.fail)
+	L = _lv(["#######", "#S....#", "#.....#", "#.....#", "###D###"], ["S", "F"], [{"shape": [[0, 0]], "kind": "contraband"}])
+	s = _run(L, [{"x": 1, "y": 3, "rot": 0, "layer": 0}])
+	check(not s.won and s.fail.contains("scanned") and s.fail.contains("Caught"), "scanning contraband gets you caught: " + s.fail)
+	L = _lv(["#######", "#S....#", "#.....#", "#.....#", "###D###"], ["S", "F"], [{"shape": [[0, 0]], "kind": "contraband"}, {"shape": [[0, 0]]}])
+	s = _run(L, [{"x": 1, "y": 3, "rot": 0, "layer": 0}, {"x": 1, "y": 2, "rot": 0, "layer": 0}])
+	check(s.fail.find("Caught") < 0, "a crate in front hides the contraband from the scanner: " + s.fail)
 	# magnet tiles pull magnetic crates one cell per turn along a clear line
 	L = _lv(["#######", "#E....D", "#.%...#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
 	s = _run(L, [{"x": 4, "y": 2, "rot": 0, "layer": 0}])

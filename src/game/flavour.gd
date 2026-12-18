@@ -20,6 +20,7 @@ const DESTINATIONS := ["Little Snoring", "Much Wenlock", "Westward Ho!", "Great 
 	"Ugley", "Matching Tye", "Christmas Common", "Pity Me", "Nempnett Thrubwell", "Wetwang", "Clench Common"]
 
 const FAIL_QUIPS := {
+	"Caught": ["Well, well, well. What have we here?", "I'll be needing a word with your haulage firm.", "Nothing to declare, he says."],
 	"crystal": ["That noise was the crystal. And my pension.", "Wobblium is not meant to wobble that much."],
 	"shift ended": ["Shift's over. I'm going home. Through the window if I have to.", "I've done this lap eleven times now."],
 	"signed off": ["I left without finishing the paperwork. I feel dirty.", "Back to the depot! Wait... the seals."],

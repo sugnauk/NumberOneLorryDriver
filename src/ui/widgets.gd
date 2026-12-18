@@ -142,6 +142,9 @@ class PieceThumb extends Control:
 				if int(piece.get("deliver", 0)) > 0:
 					var f := get_theme_default_font()
 					draw_string(f, r.position + Vector2(0, r.size.y * 0.8), str(int(piece.deliver)), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(r.size.y * 0.75), Style.AMBER)
+			"contraband":
+				var f2 := get_theme_default_font()
+				draw_string(f2, r.position + Vector2(0, r.size.y * 0.72), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(r.size.y * 0.6), Style.AMBER)
 			"crystal":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.2), c + Vector2(s * 0.7, 0), c + Vector2(0, s * 1.2), c + Vector2(-s * 0.7, 0)]), Color("#e8fffd"))
 			"phase":

@@ -62,7 +62,7 @@ tiles, facings, programmes and rhythms may differ. See RULES.md, Shifts.
 `shape` lists cells relative to the piece's origin. `kind` defaults to
 `crate`; other kinds are `arrow` (`dir`), `phase` (`phase` 0 or 1), `toggle`
 (`group` letter), `wheel`, `parcel` (optional `deliver` bay number),
-`crystal`, `clock`, `tall`, `magnet`. A piece with `"fixed": true` and `"at"` is part
+`crystal`, `clock`, `tall`, `magnet`, `contraband` (optional `label` names the goods). A piece with `"fixed": true` and `"at"` is part
 of the trailer and is not in the player's hold.
 
 ## Solution and metadata

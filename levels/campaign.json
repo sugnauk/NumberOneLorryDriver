@@ -79,10 +79,17 @@
   },
   {
    "number": 12,
+   "title": "Nothing to Declare",
+   "inspector": "jobsworth",
+   "blurb": "Some of this load is... undeclared. Scan the parcels, hide the rest. Bump it or scan it and you're caught.",
+   "file": "ch12.json"
+  },
+  {
+   "number": 13,
    "title": "Number One Lorry Driver",
    "inspector": "chief",
    "blurb": "The Chief Inspector. The final shipments.",
-   "file": "ch12.json"
+   "file": "ch13.json"
   }
  ]
 }

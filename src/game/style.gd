@@ -23,12 +23,13 @@ const KIND_COLORS := {
 	"clock": Color("#d9b54a"),
 	"tall": Color("#a9825a"),
 	"magnet": Color("#c23b35"),
+	"contraband": Color("#5c4a6e"),
 }
 const GROUP_COLORS := [Color("#e07a3f"), Color("#4fb3c9"), Color("#d6c548"), Color("#c55fa8")]
 const KIND_NAMES := {
 	"crate": "Crate", "arrow": "Arrow crate", "phase": "Phase crate", "toggle": "Toggle crate",
 	"wheel": "Wheeled crate", "parcel": "Priority parcel", "crystal": "Wobblium crystal",
-	"clock": "Clock crate", "tall": "Tall crate", "magnet": "Magnetic crate",
+	"clock": "Clock crate", "tall": "Tall crate", "magnet": "Magnetic crate", "contraband": "Contraband",
 }
 const KIND_RULES := {
 	"crate": "Solid. A bump wastes the inspector's instruction.",
@@ -40,6 +41,7 @@ const KIND_RULES := {
 	"crystal": "Never bump or scan it. It is extremely unstable.",
 	"clock": "When bumped, stops the board clock for two turns.",
 	"tall": "Two layers tall: can't be climbed.",
+	"contraband": "Keep it hidden. If an inspector bumps it or scans it, you're caught.",
 	"magnet": "Each turn, slides one tile toward the nearest magnet plate in a clear straight line.",
 }
 const INSTR_NAMES := {

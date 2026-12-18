@@ -399,6 +399,11 @@ func _refresh_goals(snap) -> void:
 					ok += 1
 					break
 		chips.append(["Bays filled %d/%d" % [ok, L.pads.size()], ok == L.pads.size(), "A parcel marked with a bay number must finish on that bay."])
+	var has_contraband := false
+	for p in L.pieces:
+		has_contraband = has_contraband or p.kind == "contraband"
+	if has_contraband:
+		chips.append(["Contraband unseen", snap != null and snap.fail.find("Caught") < 0, "Never let an inspector bump or scan the contraband."])
 	var has_crystal := false
 	for p in L.pieces:
 		has_crystal = has_crystal or p.kind == "crystal"
@@ -781,7 +786,7 @@ func _sound_for(snap: Dictionary) -> void:
 			"stamp": name = "stamp"
 			"scan": name = "scan"
 			"parcel": name = "parcel_ok"
-			"crystal": name = "crystal"
+			"crystal", "caught": name = "crystal"
 			"arrow": name = "arrow"
 			"toggle": name = "toggle"
 			"clock": name = "clock"

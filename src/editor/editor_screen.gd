@@ -15,7 +15,7 @@ const Style = preload("res://src/game/style.gd")
 
 const SAVE_DIR := "user://levels"
 const NAMES := ["rookie", "jobsworth", "perfectionist", "veteran", "manager", "chief", "algorithm"]
-const KINDS := ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet"]
+const KINDS := ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet", "contraband"]
 const TILE_TOOLS := [
 	[".", "Floor"], ["#", "Wall"], ["D", "Door"], ["*", "Seal"], [">", "Belt →"], ["v", "Belt ↓"],
 	["<", "Belt ←"], ["^", "Belt ↑"], ["@", "Turn ↻"], ["&", "Turn ↺"], ["=", "Deck"], ["%", "Magnet"],
@@ -974,6 +974,7 @@ class GridView extends Control:
 					"arrow": glyph = ["→", "↓", "←", "↑"][int(p.dir)]
 					"parcel": glyph = "P" if int(p.deliver) == 0 else "P%d" % int(p.deliver)
 					"crystal": glyph = "◆"
+					"contraband": glyph = "?"
 					"clock": glyph = "◷"
 					"phase": glyph = ["◐", "◑"][int(p.phase)]
 					"toggle": glyph = "⇄" + str(p.group)
@@ -1003,7 +1004,7 @@ class GridView extends Control:
 				if pts.size() > 1:
 					draw_polyline(pts, Color(Style.INSPECTOR_COLORS.get(e.inspectors[k].name, Style.AMBER), 0.7), 3.0)
 			for ev in snap.events:
-				if ev.type in ["crystal", "fail"]:
+				if ev.type in ["crystal", "caught", "fail"]:
 					draw_rect(Rect2(o + Vector2(int(ev.at[0]), int(ev.at[1])) * cs, Vector2(cs, cs)), Color(1, 0, 0, 0.5))
 			if e.step == e.history.size() - 1 and not e.sim_result.won:
 				var fa: Array = e.sim_result.get("fail_at", [-1, -1])

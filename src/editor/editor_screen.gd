@@ -15,10 +15,10 @@ const Style = preload("res://src/game/style.gd")
 
 const SAVE_DIR := "user://levels"
 const NAMES := ["rookie", "jobsworth", "perfectionist", "veteran", "manager", "chief", "algorithm"]
-const KINDS := ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall"]
+const KINDS := ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet"]
 const TILE_TOOLS := [
 	[".", "Floor"], ["#", "Wall"], ["D", "Door"], ["*", "Seal"], [">", "Belt →"], ["v", "Belt ↓"],
-	["<", "Belt ←"], ["^", "Belt ↑"], ["@", "Turn ↻"], ["&", "Turn ↺"], ["=", "Deck"],
+	["<", "Belt ←"], ["^", "Belt ↑"], ["@", "Turn ↻"], ["&", "Turn ↺"], ["=", "Deck"], ["%", "Magnet"],
 	["a", "Plate a"], ["A", "Gate A"], ["b", "Plate b"], ["B", "Gate B"], ["1", "Bay 1"], ["2", "Bay 2"],
 ]
 
@@ -30,6 +30,7 @@ var pieces: Array = []        # [{cells:[Vector2i], kind, dir, group, phase, del
 var inspectors: Array = []    # [{name, at:Vector2i, dir, program:String, period, offset}]
 var meta := {"title": "Untitled shipment", "turns": 40, "intro": "", "outro": "", "hint": ""}
 var goals := {"exact_turns": 0, "sync_exit": false, "stacking": false}
+var shifts: Array = []  # extra inspection rounds (JSON as in the level format)
 
 var tool := "."
 var draft := {}               # Vector2i -> true, cells being drawn as a new piece
@@ -96,6 +97,7 @@ func _new_level() -> void:
 	inspectors = [{"name": "rookie", "at": Vector2i(1, 1), "dir": 0, "program": "F F R", "period": 1, "offset": 0}]
 	meta = {"title": "Untitled shipment", "turns": 40, "intro": "", "outro": "", "hint": ""}
 	goals = {"exact_turns": 0, "sync_exit": false, "stacking": false}
+	shifts = []
 
 
 func import_dict(d: Dictionary) -> void:
@@ -113,6 +115,7 @@ func import_dict(d: Dictionary) -> void:
 		grid.append(row)
 	meta = {"title": str(d.get("title", "Untitled shipment")), "turns": int(d.get("turns", 40)),
 		"intro": str(d.get("intro", "")), "outro": str(d.get("outro", "")), "hint": str(d.get("hint", ""))}
+	shifts = d.get("shifts", []).duplicate(true)
 	var g: Dictionary = d.get("goals", {})
 	goals = {"exact_turns": int(g.get("exact_turns", 0)), "sync_exit": bool(g.get("sync_exit", false)),
 		"stacking": bool(g.get("stacking", false))}
@@ -203,6 +206,8 @@ func export_dict() -> Dictionary:
 		g["stacking"] = true
 	if not g.is_empty():
 		d["goals"] = g
+	if not shifts.is_empty():
+		d["shifts"] = shifts.duplicate(true)  # later inspection rounds, kept as authored in JSON
 	for key in ["intro", "outro", "hint"]:
 		if str(meta[key]) != "":
 			d[key] = meta[key]
@@ -929,7 +934,7 @@ class GridView extends Control:
 		var o := _origin()
 		var font := get_theme_default_font()
 		var tile_col := {"#": Color("#3a434c"), ".": Color("#cfc7b6"), "D": Color("#f2b84b"), "*": Color("#d9534a"),
-			"=": Color("#a89f8c"), "@": Color("#7f8fa0"), "&": Color("#7f8fa0")}
+			"=": Color("#a89f8c"), "@": Color("#7f8fa0"), "&": Color("#7f8fa0"), "%": Color("#c86a64")}
 		for y in range(e.h):
 			for x in range(e.w):
 				var ch: String = e.grid[y][x]
@@ -945,7 +950,7 @@ class GridView extends Control:
 					col = Color("#78b0d8")
 				draw_rect(r.grow(-1), col)
 				if ch != "#" and ch != ".":
-					var glyph: String = {">": "→", "v": "↓", "<": "←", "^": "↑", "@": "↻", "&": "↺", "*": "●", "D": "EXIT", "=": "▲"}.get(ch, ch)
+					var glyph: String = {">": "→", "v": "↓", "<": "←", "^": "↑", "@": "↻", "&": "↺", "*": "●", "D": "EXIT", "=": "▲", "%": "U"}.get(ch, ch)
 					draw_string(font, r.position + Vector2(4, cs * 0.62), glyph, HORIZONTAL_ALIGNMENT_CENTER, cs - 8, int(cs * (0.22 if ch == "D" else 0.4)), Color(0, 0, 0, 0.65))
 		# cargo
 		var snap = e.history[e.step] if e.step >= 0 and e.step < e.history.size() else null
@@ -974,6 +979,7 @@ class GridView extends Control:
 					"toggle": glyph = "⇄" + str(p.group)
 					"wheel": glyph = "⊙"
 					"tall": glyph = "▮"
+					"magnet": glyph = "∩"
 				if int(p.layer) > 0:
 					glyph += "↑"
 				if glyph != "":

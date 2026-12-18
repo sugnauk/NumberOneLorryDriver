@@ -48,6 +48,7 @@ var top_sub: Label
 var goals_box: HBoxContainer
 var insp_panel: VBoxContainer
 var program_rows: Array = []      # per inspector: [InstrIcon]
+var shown_shift := 0                # shift whose programmes are on show
 var hold_grid: GridContainer
 var hold_cards: Array = []
 var info_label: RichTextLabel
@@ -282,12 +283,16 @@ func _subtitle() -> String:
 	return "CHAPTER %d · SHIPMENT %d" % [int(L.chapter), int(level_data.get("index_in_chapter", 1))]
 
 
-func _build_programs() -> void:
+func _build_programs(shift := 0) -> void:
+	shown_shift = shift
 	for c in insp_panel.get_children():
 		c.queue_free()
 	program_rows.clear()
-	for k in range(L.inspectors.size()):
-		var d: Dictionary = L.inspectors[k]
+	var crew: Array = L.shifts[shift]
+	if L.shifts.size() > 1:
+		insp_panel.add_child(Style.label("SHIFT %d OF %d" % [shift + 1, L.shifts.size()], 15, Style.AMBER, true))
+	for k in range(crew.size()):
+		var d: Dictionary = crew[k]
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 6)
 		var head := HBoxContainer.new()
@@ -404,6 +409,8 @@ func _refresh_goals(snap) -> void:
 		chips.append(["Finish on turn %d exactly" % exact, false, "The last inspector must leave on exactly this turn."])
 	if bool(L.goals.get("sync_exit", false)):
 		chips.append(["Leave together", false, "All inspectors must exit on the same turn."])
+	if L.shifts.size() > 1:
+		chips.append(["Pass all %d shifts" % L.shifts.size(), snap != null and bool(snap.won), "The same load must pass every inspection round in turn. Each shift starts again from your arrangement."])
 	chips.append(["Everyone out by turn %d" % L.turns, false, "All inspectors must leave through an EXIT door."])
 	for ch in chips:
 		var p := PanelContainer.new()
@@ -732,7 +739,10 @@ func _show_frame() -> void:
 		board.show_snapshot(a)
 	var shown := play_index + (1 if play_t >= 0.5 and play_index + 1 < history.size() else 0)
 	var snap: Dictionary = history[shown]
-	turn_label.text = "Turn %d" % int(snap.turn)
+	var sh := int(snap.get("shift", 0))
+	if sh != shown_shift:
+		_build_programs(sh)
+	turn_label.text = ("Shift %d · Turn %d" % [sh + 1, int(snap.turn)]) if L.shifts.size() > 1 else "Turn %d" % int(snap.turn)
 	var has_phase := false
 	for p in L.pieces:
 		has_phase = has_phase or p.kind in ["phase"]
@@ -748,6 +758,9 @@ func _advance_to(i: int) -> void:
 	var snap: Dictionary = history[play_index]
 	board.play_events(snap)
 	_sound_for(snap)
+	for ev in snap.events:
+		if str(ev.type) == "shift":
+			_say("Shift %d of %d. Same load, fresh clipboard." % [int(ev.shift) + 1, L.shifts.size()], 4.0)
 	_show_frame()
 	if play_index == history.size() - 1:
 		playing = false
@@ -773,7 +786,7 @@ func _sound_for(snap: Dictionary) -> void:
 			"toggle": name = "toggle"
 			"clock": name = "clock"
 			"gate_open", "gate_shut": name = "gate"
-			"roll": name = "belt"
+			"roll", "pull": name = "belt"
 			"spin", "spin_cargo": name = "spin"
 			"exit": name = "exit"
 			"climb", "drop": name = "step"

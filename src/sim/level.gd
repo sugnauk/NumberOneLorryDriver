@@ -17,8 +17,9 @@ const PLATE = 7
 const GATE = 8
 const DECK = 9
 const PAD = 10
+const MAGNET = 11
 
-const KINDS = ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall"]
+const KINDS = ["crate", "arrow", "phase", "toggle", "wheel", "parcel", "crystal", "clock", "tall", "magnet"]
 const INSTRUCTIONS = ["F", "B", "L", "R", "U", "W", "D", "S", "C", "X"]
 const MAX_LAYERS = 3  # cargo layers 0..1, inspector may stand at height 2
 
@@ -32,6 +33,7 @@ var tiles := PackedByteArray()
 var tile_param := PackedInt32Array()  # belt dir, plate/gate group, pad id
 var floor_h := PackedByteArray()      # 1 on raised decks
 var inspectors: Array = []           # [{name, at:Vector2i, dir, program:Array[String], period, offset}]
+var shifts: Array = []               # crews of successive inspections; shifts[0] == inspectors
 var pieces: Array = []               # [{shape:Array[Vector2i], kind, fixed, place:{x,y,rot,layer}, dir, group, phase, deliver, height, label}]
 var shapes: Array = []               # shapes[i][rot] -> Array[Vector2i] normalised
 var turns := 30
@@ -104,6 +106,8 @@ func _parse(d: Dictionary) -> void:
 					tiles[i] = SPIN_CCW
 				"=":
 					tiles[i] = DECK; floor_h[i] = 1
+				"%":
+					tiles[i] = MAGNET
 				_:
 					if c >= "a" and c <= "h":
 						tiles[i] = PLATE; tile_param[i] = _group_id(c)
@@ -114,24 +118,17 @@ func _parse(d: Dictionary) -> void:
 						pads.append({"at": Vector2i(x, y), "id": int(c)})
 					else:
 						errors.append("Unknown map character '%s' at %d,%d" % [c, x, y])
-	for insp in d.get("inspectors", []):
-		var prog: Array[String] = []
-		for p in insp.get("program", []):
-			var s := str(p)
-			if not INSTRUCTIONS.has(s):
-				errors.append("Unknown instruction " + s)
-			prog.append(s)
-		if prog.is_empty():
-			errors.append("Inspector without program")
-			prog.append("W")
-		inspectors.append({
-			"name": str(insp.get("name", "rookie")),
-			"at": _vec(insp.get("at", [0, 0])),
-			"dir": int(insp.get("dir", 0)),
-			"program": prog,
-			"period": maxi(1, int(insp.get("period", 1))),
-			"offset": int(insp.get("offset", 0)),
-		})
+	inspectors = _parse_crew(d.get("inspectors", []))
+	shifts = [inspectors]
+	for sh in d.get("shifts", []):
+		var crew := _parse_crew(sh.get("inspectors", []) if sh is Dictionary else [])
+		if crew.size() != inspectors.size():
+			errors.append("Every shift needs the same number of inspectors")
+		else:
+			for k in range(crew.size()):
+				if crew[k].name != inspectors[k].name:
+					errors.append("Shift inspectors must keep their order and names")
+		shifts.append(crew)
 	for p in d.get("pieces", []):
 		var shape: Array[Vector2i] = []
 		for c in p.get("shape", [[0, 0]]):
@@ -165,6 +162,29 @@ func _parse(d: Dictionary) -> void:
 		shapes.append(rots)
 	if inspectors.is_empty():
 		errors.append("Level has no inspector")
+
+
+func _parse_crew(list: Array) -> Array:
+	var crew := []
+	for insp in list:
+		var prog: Array[String] = []
+		for p in insp.get("program", []):
+			var s := str(p)
+			if not INSTRUCTIONS.has(s):
+				errors.append("Unknown instruction " + s)
+			prog.append(s)
+		if prog.is_empty():
+			errors.append("Inspector without program")
+			prog.append("W")
+		crew.append({
+			"name": str(insp.get("name", "rookie")),
+			"at": _vec(insp.get("at", [0, 0])),
+			"dir": int(insp.get("dir", 0)),
+			"program": prog,
+			"period": maxi(1, int(insp.get("period", 1))),
+			"offset": int(insp.get("offset", 0)),
+		})
+	return crew
 
 
 static func _vec(a) -> Vector2i:
@@ -226,9 +246,10 @@ func cargo_allowed(piece_index: int, c: Vector2i, layer: int) -> bool:
 				return false
 		_:
 			return false
-	for insp in inspectors:
-		if insp.at == c:
-			return false
+	for crew in shifts:
+		for insp in crew:
+			if insp.at == c:
+				return false
 	return true
 
 

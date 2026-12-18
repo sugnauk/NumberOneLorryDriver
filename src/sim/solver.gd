@@ -212,6 +212,8 @@ func uses_belts() -> bool:
 		spins = spins or t == Level.SPIN_CW or t == Level.SPIN_CCW
 	for i in range(L.pieces.size()):
 		var p: Dictionary = L.pieces[i]
+		if p.kind == "magnet":
+			return true
 		if belts and p.kind == "wheel":
 			return true
 		if spins and p.kind == "arrow" and L.shapes[i][0].size() == 1:
@@ -269,7 +271,7 @@ func _record(s, placements: Array) -> void:
 		wins += 1
 		var sig: String = s.signature()
 		if not classes.has(sig) and classes.size() < max_classes:
-			classes[sig] = {"placements": placements, "turns": s.turn, "touched": s.touched.keys()}
+			classes[sig] = {"placements": placements, "turns": s.total_turns, "touched": s.touched.keys()}
 			if give_up_classes > 0 and classes.size() > give_up_classes:
 				too_many = true
 				complete = false

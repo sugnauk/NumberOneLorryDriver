@@ -150,6 +150,46 @@ func _test_rules() -> void:
 			{"name": "jobsworth", "at": [1, 2], "dir": 0, "program": ["F"]}]}
 	s = _run(Level.from_dict(d), [])
 	check(not s.won, "an inspector who never reaches the door fails the shift")
+	# magnet tiles pull magnetic crates one cell per turn along a clear line
+	L = _lv(["#######", "#E....D", "#.%...#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
+	s = _run(L, [{"x": 4, "y": 2, "rot": 0, "layer": 0}])
+	check(s.won and int(s.place[0].x) == 2, "magnetic crate slides onto the magnet tile (x=%d)" % int(s.place[0].x))
+	var pulls := 0
+	for snap in s.history:
+		for e in snap.events:
+			if e.type == "pull":
+				pulls += 1
+	check(pulls == 2, "two pull events, one per turn (got %d)" % pulls)
+	L = _lv(["#######", "#E.%..D", "#.....#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
+	s = _run(L, [{"x": 3, "y": 2, "rot": 0, "layer": 0}])
+	check(not s.won and int(s.place[0].y) == 1, "a crate pulled onto the route blocks the inspector: " + s.fail)
+	L = _lv(["#######", "#E....D", "#%.#.%#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
+	s = _run(L, [{"x": 2, "y": 2, "rot": 0, "layer": 0}])
+	check(int(s.place[0].x) == 1, "a wall stops the pull from the far magnet")
+	L = _lv(["#######", "#E....D", "#%...%#", "#######"], ["F"], [{"shape": [[0, 0]], "kind": "magnet"}])
+	s = _run(L, [{"x": 3, "y": 2, "rot": 0, "layer": 0}])
+	check(int(s.place[0].x) == 3, "equal pulls from both sides hold the crate still")
+	L = _lv(["#######", "#E....D", "#.%...#", "#######"], ["F"], [{"shape": [[0, 0]]}])
+	s = _run(L, [{"x": 4, "y": 2, "rot": 0, "layer": 0}])
+	check(int(s.place[0].x) == 4, "ordinary crates ignore magnets")
+	# sequential programmes: the same arrangement must pass every shift
+	d = {"map": ["#######", "#.....D", "#.....D", "#.....#", "#######"], "turns": 30,
+		"pieces": [{"shape": [[0, 0]], "kind": "magnet"}],
+		"inspectors": [{"name": "rookie", "at": [1, 1], "dir": 0, "program": ["F"]}],
+		"shifts": [{"inspectors": [{"name": "rookie", "at": [1, 2], "dir": 0, "program": ["F"]}]}]}
+	L = Level.from_dict(d)
+	check(L.errors.is_empty() and L.shifts.size() == 2, "a level with two shifts parses")
+	s = _run(L, [{"x": 3, "y": 3, "rot": 0, "layer": 0}])
+	check(s.won and s.shift == 1, "both shifts pass when nothing blocks either route")
+	s = _run(L, [{"x": 3, "y": 2, "rot": 0, "layer": 0}])
+	check(not s.won and s.fail.begins_with("Shift 2 of 2"), "second shift failure names the shift: " + s.fail)
+	var saw_restart := false
+	for snap in s.history:
+		if int(snap.shift) == 1 and int(snap.turn) == 0:
+			saw_restart = true
+	check(saw_restart, "history includes the start of the second shift")
+	d["shifts"] = [{"inspectors": [{"name": "jobsworth", "at": [1, 2], "dir": 0, "program": ["F"]}]}]
+	check(not Level.from_dict(d).errors.is_empty(), "shifts must keep the same crew")
 	# validation failure messages always cite a turn
 	for lvl in [_lv(["#####", "#E.#D", "#####"], ["F"])]:
 		var r = _run(lvl, [])
@@ -253,7 +293,7 @@ func _test_campaign() -> void:
 		var r: Dictionary = solver.solve()
 		check(r.wins > 0 or not r.complete, "%s solver finds a win" % lv.id)
 		if r.complete:
-			check(r.min_turns <= s.turn, "%s solver min turns %d <= reference %d" % [lv.id, r.min_turns, s.turn])
+			check(r.min_turns <= s.total_turns, "%s solver min turns %d <= reference %d" % [lv.id, r.min_turns, s.total_turns])
 			if lv.has("par"):
 				check(int(lv.par) == r.min_turns, "%s par %s matches solver minimum %d" % [lv.id, str(lv.par), r.min_turns])
 			if lv.has("max_classes"):

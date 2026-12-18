@@ -52,7 +52,8 @@ Every turn is resolved in this exact order:
 3. **Mechanisms**, unless the clock is stopped:
    belts move wheeled crates (repeated passes, so a queue advances together),
    then belts carry inspectors standing on them one tile,
-   then turntables rotate inspectors (and single-tile cargo) standing on them.
+   then turntables rotate inspectors (and single-tile cargo) standing on them,
+   then magnet plates pull magnetic crates (see Magnets).
 4. **Linked objects**: every pressure plate is pressed if an inspector stands
    on it at floor level or solid cargo rests on it. A gate is open while any
    plate of its letter is pressed. A gate never closes on someone standing in it.
@@ -75,13 +76,41 @@ Every turn is resolved in this exact order:
 | crystal | Bumping or scanning it fails the level immediately. |
 | clock | Solid. A bump stops the clock (and belts and turntables) for two turns. |
 | tall | Solid and two layers high: it cannot be climbed. |
+| magnet | Solid. Pulled towards magnet plates during the mechanisms step. |
+
+## Magnets
+
+Magnet plates (`%`) are fictional electromagnets set into the floor. During
+step 3, each magnetic crate (in piece order) that is not already resting on a
+plate looks along the four directions from each of its cells, as far as the
+first wall, door or other cargo. The nearest plate seen wins and the crate
+slides one tile towards it. If two directions see a plate at the same
+distance, the pulls cancel and the crate stays put. A crate does not move if
+the tile ahead is not floor, a plate, a pressure plate or a bay, if an
+inspector or other cargo is in the way, or if something is stacked on top
+of it. Ordinary crates ignore magnets. Cargo can never be *loaded* onto a
+magnet plate: the only way onto one is to be pulled there.
+
+## Shifts (sequential programmes)
+
+A level may list further `shifts`. Each one is a fresh inspection of the
+**same arrangement**: once every inspector of a shift has left, the trailer
+is reset to the player's arrangement (moved crates go back, toggles, gates
+and the clock reset, the turn counter restarts at 1) and the next crew starts
+from its own tiles with its own programmes. Seals stamped and parcels scanned
+stay done: paperwork carries over, so a seal needs stamping in any one shift.
+Every shift must get everyone out within the turn limit, and `exact_turns`
+or `sync_exit` apply to each shift. Seals, scans and bays are checked when
+the last shift ends. A failure names the shift, e.g. *"Shift 2 of 3 — Turn 9:
+the shift ended — nobody reached the door."* Par counts the turns of all
+shifts together.
 
 ## Tiles
 
 Floor, wall, door (leaving through it signs the inspector off), seal (must be
 stepped on), belts (one direction each), clockwise and anticlockwise
 turntables, deck (floor raised one layer), pressure plates `a`–`h` with gates
-`A`–`H`, and delivery bays `1`–`9`.
+`A`–`H`, delivery bays `1`–`9`, and magnet plates `%`.
 
 ## Scanning
 
@@ -108,6 +137,7 @@ The playback screen can jump straight to the failing turn.
 
 Cargo must lie inside the trailer, on floor, plates, delivery bays or decks.
 Belts take only wheeled crates. Turntables take only single-tile cargo.
+Nothing can be loaded onto a seal or a magnet plate.
 Cargo may not cover an inspector's starting tile, and no two pieces may
 overlap. Cargo may sit on top of other cargo (layer 1) only in levels that
 allow stacking, and only if every cell below it is supported.

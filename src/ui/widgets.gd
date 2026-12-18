@@ -157,6 +157,10 @@ class PieceThumb extends Control:
 			"wheel":
 				draw_circle(c + Vector2(-s * 0.5, s * 0.5), s * 0.3, ink)
 				draw_circle(c + Vector2(s * 0.5, s * 0.5), s * 0.3, ink)
+			"magnet":
+				draw_arc(c + Vector2(0, -s * 0.1), s * 0.6, PI, TAU, 12, ink, 3)
+				draw_line(c + Vector2(-s * 0.6, -s * 0.1), c + Vector2(-s * 0.6, s * 0.6), ink, 3)
+				draw_line(c + Vector2(s * 0.6, -s * 0.1), c + Vector2(s * 0.6, s * 0.6), ink, 3)
 			"tall":
 				draw_line(c - Vector2(s, 0), c + Vector2(s, 0), ink, 2)
 				draw_line(c - Vector2(s, s * 0.6), c + Vector2(s, s * 0.6), ink, 2)

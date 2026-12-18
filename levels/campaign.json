@@ -25,7 +25,7 @@
    "number": 4,
    "title": "Moving Cargo",
    "inspector": "veteran",
-   "blurb": "Conveyor belts and turntables. The floor itself has opinions now.",
+   "blurb": "Conveyor belts, turntables and electromagnets. The floor itself has opinions now.",
    "file": "ch04.json"
   },
   {
@@ -67,7 +67,7 @@
    "number": 10,
    "title": "Night Shift",
    "inspector": "algorithm",
-   "blurb": "Inspectors on different rhythms, repeats and dashes, by lamplight.",
+   "blurb": "Rhythms, repeats, dashes, and loads inspected shift after shift, by lamplight.",
    "file": "ch10.json"
   },
   {

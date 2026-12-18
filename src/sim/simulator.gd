@@ -12,6 +12,7 @@ var record := true
 
 # --- mutable state ---------------------------------------------------------
 var turn := 0
+var total_turns := 0             # turns across every shift (the par count)
 var clock := 0
 var frozen := 0
 var place: Array = []           # per piece: {x,y,rot,layer} or null (unplaced)
@@ -33,6 +34,12 @@ var has_belts := false
 var has_spin := false
 var has_plates := false
 var has_layers := false
+var has_magnets := false
+var shift := 0                  # index of the inspection round (level "shifts")
+var crew: Array = []            # inspector definitions of the current shift
+var start_place: Array = []     # the player's arrangement, restored for each shift
+var shift_sigs: Array = []      # signatures of finished shifts
+var pending_shift := false
 var plates: Array[Vector2i] = []
 var gates: Array[Vector2i] = []
 
@@ -53,10 +60,11 @@ func _init(level, placements: Array, record_history := true, lazy_oracle = null)
 		if k < placements.size() and placements[k] != null:
 			var p: Dictionary = placements[k]
 			place[mov[k]] = {"x": int(p.x), "y": int(p.y), "rot": int(p.get("rot", 0)), "layer": int(p.get("layer", 0))}
-	for i in range(L.inspectors.size()):
-		var d: Dictionary = L.inspectors[i]
-		insp.append({"x": d.at.x, "y": d.at.y, "h": L.fh(d.at), "dir": int(d.dir), "ip": 0,
-			"gone": false, "left": -1, "last": "W", "instr": ""})
+	for i in range(place.size()):
+		start_place.append(place[i].duplicate() if place[i] != null else null)
+		has_magnets = has_magnets or (place[i] != null and L.pieces[i].kind == "magnet")
+	crew = L.shifts[0]
+	_spawn_crew()
 	for y in range(L.h):
 		for x in range(L.w):
 			var t: int = L.tiles[y * L.w + x]
@@ -74,11 +82,7 @@ func _init(level, placements: Array, record_history := true, lazy_oracle = null)
 	group_solid.resize(L.groups.size())
 	gate_open.resize(L.groups.size())
 	group_solid.fill(true)
-	for p in L.pieces:
-		if p.kind == "toggle" and not p.solid_start:
-			group_solid[p.group] = false
-	_rebuild_occ()
-	_update_gates()
+	_reset_board()
 	if aborted:
 		done = true
 	if record:
@@ -230,7 +234,44 @@ func _ev(type: String, k: int, c: Vector2i, extra = null) -> void:
 	events.append(e)
 
 
+func _spawn_crew() -> void:
+	insp.clear()
+	for d in crew:
+		insp.append({"x": d.at.x, "y": d.at.y, "h": L.fh(d.at), "dir": int(d.dir), "ip": 0,
+			"gone": false, "left": -1, "last": "W", "instr": ""})
+
+
+func _reset_board() -> void:
+	group_solid.fill(true)
+	for p in L.pieces:
+		if p.kind == "toggle" and not p.solid_start:
+			group_solid[p.group] = false
+	gate_open.fill(null)
+	_rebuild_occ()
+	_update_gates()
+
+
+## The next inspection round starts on the same arrangement, from scratch.
+func _begin_shift() -> void:
+	pending_shift = false
+	shift_sigs.append(signature())
+	shift += 1
+	crew = L.shifts[shift]
+	for i in range(place.size()):
+		place[i] = start_place[i].duplicate() if start_place[i] != null else null
+	turn = 0
+	clock = 0
+	frozen = 0
+	events = []  # seals stamped and parcels scanned stay done: the paperwork carries over
+	done = false
+	_spawn_crew()
+	_reset_board()
+	_ev("shift", -1, Vector2i(-1, -1), {"shift": shift})
+
+
 func _fail(reason: String, c := Vector2i(-1, -1)) -> void:
+	if L.shifts.size() > 1:
+		reason = "Shift %d of %d — %s" % [shift + 1, L.shifts.size(), reason]
 	if fail == "":
 		fail = reason
 		fail_turn = turn
@@ -239,7 +280,7 @@ func _fail(reason: String, c := Vector2i(-1, -1)) -> void:
 
 
 func _name(k: int) -> String:
-	var n := str(L.inspectors[k].name)
+	var n := str(crew[k].name)
 	return "The " + n.capitalize()
 
 
@@ -402,6 +443,76 @@ func _mechanisms() -> void:
 		_belts()
 	if has_spin:
 		_spin()
+	if has_magnets:
+		_magnets()
+
+
+## Where would a magnetic crate be pulled? The nearest magnet tile in a clear
+## straight line from any of its cells wins; a tie between directions holds it
+## still. Returns -1 when it rests on a magnet already or feels no pull.
+func magnet_pull(i: int) -> int:
+	var p = place[i]
+	if p == null or int(p.layer) != 0:
+		return -1
+	var cells: Array[Vector2i] = L.cells_of(i, p)
+	for c in cells:
+		if L.tile(c) == Level.MAGNET:
+			return -1
+	var best := 1 << 20
+	var best_d := -1
+	for d in range(4):
+		var near := 1 << 20
+		for c in cells:
+			var n: Vector2i = c + DIRS[d]
+			var dist := 1
+			while L.in_bounds(n) and L.tile(n) != Level.WALL and L.tile(n) != Level.DOOR:
+				if L.tile(n) == Level.MAGNET:
+					near = mini(near, dist)
+					break
+				var o := piece_at(n, 0)
+				if o >= 0 and o != i:
+					break
+				n += DIRS[d]
+				dist += 1
+		if near < best:
+			best = near
+			best_d = d
+		elif near == best and near < (1 << 20):
+			best_d = -2
+	return best_d if best_d >= 0 else -1
+
+
+func _magnets() -> void:
+	# 3b. magnet tiles pull magnetic crates one cell per turn, in piece order
+	for i in range(place.size()):
+		if L.pieces[i].kind != "magnet":
+			continue
+		var d := magnet_pull(i)
+		if d < 0:
+			continue
+		var p: Dictionary = place[i]
+		var ok := true
+		for c in L.cells_of(i, p):
+			var n: Vector2i = c + DIRS[d]
+			var t: int = L.tile(n)
+			if not (t == Level.FLOOR or t == Level.MAGNET or t == Level.PLATE or t == Level.PAD):
+				ok = false
+				break
+			var o := piece_at(n, 0)
+			if (o >= 0 and o != i) or inspector_at(n) >= 0 or piece_at(n, 1) >= 0:
+				ok = false
+				break
+		for c in L.cells_of(i, p):
+			if piece_at(c, 1) >= 0:
+				ok = false  # cargo stacked on top pins it down
+		var from := Vector2i(p.x, p.y)
+		if not ok:
+			_ev("magnet_strain", -1, from, {"piece": i, "dir": d})
+			continue
+		p.x = int(p.x) + DIRS[d].x
+		p.y = int(p.y) + DIRS[d].y
+		_rebuild_occ()
+		_ev("pull", -1, Vector2i(p.x, p.y), {"piece": i, "from": [from.x, from.y], "dir": d})
 
 
 func _belts() -> void:
@@ -531,7 +642,8 @@ func unmet_goals() -> Array[String]:
 
 func _resolve_all_gone() -> void:
 	done = true
-	var unmet := unmet_goals()
+	var last_shift: bool = shift + 1 >= L.shifts.size()
+	var unmet: Array[String] = unmet_goals() if last_shift else ([] as Array[String])
 	if not unmet.is_empty():
 		_fail("Turn %d: everyone signed off with %s." % [turn, ", ".join(unmet)])
 		return
@@ -545,6 +657,10 @@ func _resolve_all_gone() -> void:
 			if int(a.left) != t0:
 				_fail("Turn %d: the inspectors must leave together (they left on turns %s)." % [turn, ", ".join(insp.map(func(x): return str(x.left)))])
 				return
+	if shift + 1 < L.shifts.size():
+		pending_shift = true
+		_ev("shift_done", -1, Vector2i(-1, -1), {"shift": shift})
+		return
 	won = true
 
 
@@ -554,6 +670,7 @@ func step_turn() -> void:
 	if done:
 		return
 	turn += 1
+	total_turns += 1
 	events = []
 	# 1-2. inspectors read and execute their instruction, in order A, B, C...
 	for k in range(insp.size()):
@@ -561,7 +678,7 @@ func step_turn() -> void:
 		a.instr = ""
 		if a.gone or done or aborted:
 			continue
-		var d: Dictionary = L.inspectors[k]
+		var d: Dictionary = crew[k]
 		if posmod(turn - 1 - int(d.offset), int(d.period)) != 0:
 			a.instr = "-"
 			continue
@@ -591,11 +708,15 @@ func step_turn() -> void:
 		return
 	# 6. objectives
 	if not done and turn >= L.turns:
-		var unmet := unmet_goals()
+		var unmet: Array[String] = unmet_goals() if shift + 1 >= L.shifts.size() else ([] as Array[String])
 		var why := "nobody reached the door" if unmet.is_empty() else ", ".join(unmet)
 		_fail("Turn %d: the shift ended — %s." % [turn, why])
 	if record:
 		history.append(snapshot())
+	if pending_shift:
+		_begin_shift()
+		if record:
+			history.append(snapshot())
 
 
 func run() -> Dictionary:
@@ -606,7 +727,7 @@ func run() -> Dictionary:
 
 func result() -> Dictionary:
 	return {"won": won, "fail": fail, "fail_turn": fail_turn, "fail_at": [fail_at.x, fail_at.y],
-		"turns": turn, "touched": touched.keys(), "signature": signature()}
+		"turns": total_turns, "touched": touched.keys(), "signature": signature()}
 
 
 ## Compact description of the inspection used to group equivalent solutions.
@@ -617,7 +738,7 @@ func signature() -> String:
 	parts.append(str(turn))
 	parts.append(str(stamped.values()))
 	parts.append(str(scanned.values()))
-	return "|".join(parts)
+	return "/".join(shift_sigs + ["|".join(parts)])
 
 
 func snapshot() -> Dictionary:
@@ -631,7 +752,7 @@ func snapshot() -> Dictionary:
 	for i in range(L.pieces.size()):
 		solid.append(is_solid(i))
 	return {
-		"turn": turn, "clock": clock, "frozen": frozen, "insp": ins, "place": pl,
+		"turn": turn, "shift": shift, "clock": clock, "frozen": frozen, "insp": ins, "place": pl,
 		"solid": solid, "gates": gate_open.duplicate(), "groups": group_solid.duplicate(),
 		"stamped": stamped.keys().map(func(v): return [v.x, v.y]),
 		"scanned": scanned.keys(), "events": events.duplicate(true),

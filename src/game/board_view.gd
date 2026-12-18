@@ -346,6 +346,8 @@ func _build_tiles() -> void:
 					_tint(bars, Style.GROUP_COLORS[L.param(c) % 4], "hivis")
 					static_root.add_child(bars)
 					gate_nodes[c] = bars
+				Level.MAGNET:
+					static_root.add_child(_magnet_plate(p))
 				Level.PAD:
 					var pad := _model("delivery_pad")
 					pad.position = p + Vector3(0, 0.01, 0)
@@ -378,6 +380,68 @@ func _build_tiles() -> void:
 					sign.outline_modulate = Color(0, 0, 0, 0.8)
 					sign.outline_size = 12
 					static_root.add_child(sign)
+
+
+## A fictional electromagnet plate: a dark steel disc with a red rim.
+func _magnet_plate(p: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = p + Vector3(0, 0.012, 0)
+	var rim := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.4
+	rm.bottom_radius = 0.4
+	rm.height = 0.03
+	rim.mesh = rm
+	rim.material_override = _mat(Style.KIND_COLORS["magnet"])
+	root.add_child(rim)
+	var core := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.3
+	cm.bottom_radius = 0.3
+	cm.height = 0.04
+	core.mesh = cm
+	core.material_override = _mat(Color("#5d6670"))
+	root.add_child(core)
+	for k in range(4):
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.045, 0.2)
+		bar.mesh = bm
+		bar.material_override = _mat(Color("#c9ced4"))
+		bar.rotation.y = k * PI / 4
+		root.add_child(bar)
+	return root
+
+
+## A horseshoe magnet sitting on top of a magnetic crate.
+func _horseshoe(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	var red := _mat(Style.KIND_COLORS["magnet"])
+	var steel := _mat(Color("#d7dbe0"))
+	for side in [-1, 1]:
+		var leg := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.1, 0.2, 0.1)
+		leg.mesh = lm
+		leg.material_override = red
+		leg.position = Vector3(side * 0.13, 0.12, 0)
+		root.add_child(leg)
+		var tip := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(0.1, 0.06, 0.1)
+		tip.mesh = tm
+		tip.material_override = steel
+		tip.position = Vector3(side * 0.13, 0.03, 0)
+		root.add_child(tip)
+	var top := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.36, 0.09, 0.1)
+	top.mesh = bm
+	top.material_override = red
+	top.position = Vector3(0, 0.25, 0)
+	root.add_child(top)
+	return root
 
 
 func _floor(p: Vector3) -> void:
@@ -420,6 +484,8 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 					_tint(unit, color)
 			unit.position = Vector3(off.x, l * LAYER_H, off.y)
 			body.add_child(unit)
+			if piece.kind == "magnet" and l == 0:
+				body.add_child(_horseshoe(Vector3(off.x, LAYER_H - 0.06, off.y)))
 			if piece.kind == "wheel":
 				var w := _model("wheels")
 				w.position = Vector3(off.x, -0.04, off.y)
@@ -547,6 +613,9 @@ func show_snapshot(s: Dictionary) -> void:
 
 ## Interpolate between two consecutive snapshots, t in 0..1.
 func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
+	if int(a.get("shift", 0)) != int(b.get("shift", 0)):
+		show_snapshot(b)  # a new shift starts afresh: no gliding back to the start
+		return
 	var e := t * t * (3.0 - 2.0 * t)
 	for i in range(L.pieces.size()):
 		var n: Node3D = piece_nodes[i]
@@ -798,7 +867,10 @@ func show_trail(history: Array, upto: int, enabled: bool) -> void:
 	for k in range(L.inspectors.size()):
 		var col: Color = Style.INSPECTOR_COLORS.get(str(L.inspectors[k].name), Style.AMBER)
 		var prev := Vector3.INF
+		var cur_shift := int(history[mini(upto, history.size() - 1)].get("shift", 0))
 		for s in range(0, mini(upto + 1, history.size())):
+			if int(history[s].get("shift", 0)) != cur_shift:
+				continue  # each shift draws only its own route
 			var a: Dictionary = history[s].insp[k]
 			var p := Vector3(a.x, int(a.h) * LAYER_H + 0.04, a.y)
 			if prev != Vector3.INF and prev.distance_to(p) > 0.01:

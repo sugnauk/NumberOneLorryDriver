@@ -42,6 +42,7 @@ The level editor (Workshop) reads and writes the same format.
 | `a`–`h` | pressure plate of group a–h |
 | `A`–`H` | gate opened by plates of the same letter |
 | `1`–`9` | delivery bay |
+| `%` | magnet plate (pulls magnetic crates) |
 
 ## Inspectors
 
@@ -51,12 +52,17 @@ west, north. `program` is a list of instruction codes (see RULES.md).
 `period` (default 1) makes the inspector act every N turns, starting on turn
 `offset + 1`.
 
+`shifts` (optional) lists later inspection rounds of the same arrangement:
+`"shifts": [{"inspectors": [...]}, ...]`. Each round must have the same
+number of inspectors with the same names, in the same order; their start
+tiles, facings, programmes and rhythms may differ. See RULES.md, Shifts.
+
 ## Pieces
 
 `shape` lists cells relative to the piece's origin. `kind` defaults to
 `crate`; other kinds are `arrow` (`dir`), `phase` (`phase` 0 or 1), `toggle`
 (`group` letter), `wheel`, `parcel` (optional `deliver` bay number),
-`crystal`, `clock`, `tall`. A piece with `"fixed": true` and `"at"` is part
+`crystal`, `clock`, `tall`, `magnet`. A piece with `"fixed": true` and `"at"` is part
 of the trailer and is not in the player's hold.
 
 ## Solution and metadata

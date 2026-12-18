@@ -991,6 +991,10 @@ func _on_key(e: InputEventKey) -> void:
 					_leave()
 			KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_W, KEY_A, KEY_S, KEY_D:
 				_move_cursor(k)
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				rig.zoom_by(0.85)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				rig.zoom_by(1.0 / 0.85)
 			KEY_T:
 				rig.toggle_top_down(); _sync_walls()
 			KEY_V:
@@ -1016,6 +1020,10 @@ func _on_key(e: InputEventKey) -> void:
 				cycle_speed()
 			KEY_ESCAPE, KEY_E:
 				_enter_edit()
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				rig.zoom_by(0.85)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				rig.zoom_by(1.0 / 0.85)
 			KEY_T:
 				rig.toggle_top_down(); _sync_walls()
 			KEY_V:

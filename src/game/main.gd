@@ -38,7 +38,18 @@ func _ready() -> void:
 	if "--play" in args:
 		play_level(int(args[args.find("--play") + 1]))
 	elif "--editor" in args:
-		show_editor({})
+		var ei := args.find("--editor")
+		var lvl: Dictionary = {}
+		if ei + 1 < args.size() and args[ei + 1].is_valid_int():
+			lvl = campaign.levels[int(args[ei + 1])]
+		show_editor(lvl)
+		if "--autosolve" in args:
+			screen._solve()
+			await get_tree().create_timer(0.5).timeout
+			screen._simulate()
+			screen.play = false
+			if "--step" in args:
+				screen._seek(int(args[args.find("--step") + 1]))
 	elif "--select" in args:
 		show_select(int(args[args.find("--select") + 1]))
 	else:

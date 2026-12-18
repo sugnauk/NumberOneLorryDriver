@@ -1,18 +1,110 @@
 # Number One Lorry Driver
 
-A 2.5D deterministic cargo puzzle set on a fictional clockwork inspection deck. Place command crates on sockets, activate all seals, and end exactly at EXIT without touching unstable crystals. The mechanics are deliberately fantastical rather than a simulation of real customs procedures.
+A 2.5D packing puzzle about clockwork inspectors. Load differently shaped
+cargo into a trailer. Then watch: deterministic inspectors walk looping
+programmes through whatever gaps you left. Every gap you leave is their route.
 
-## Run
+Play in the browser: https://sugnauk.github.io/NumberOneLorryDriver/
+(deployed by CI from the `main` branch).
 
-Import project.godot in Godot 4.x (4.3+ compatibility renderer), then press F6/F5 with the main scene selected or run `godot --path .`. No external assets or dependencies. The isometric board is rendered as layered vector polygons, not Blender models.
+Built with **Godot 4.6.2** (GDScript, Compatibility renderer) for the web and
+Windows.
 
-Select a crate and click a socket. R rotates a two-cell footprint; Delete or right-click removes a crate. Z undoes placement. Space starts/pauses inspection, Escape returns to editing. Step forwards/backwards to review the fixed instruction loop. All crates must be placed; the final beat must land at EXIT after activating all seals. The crystal hazard is fictional. Progress is stored locally.
+## How to play
 
-## Architecture
+* Pick cargo from the hold (click, or number keys), rotate it (**R**, right
+  click on the board, or the Rotate button), and click or drag it onto the
+  trailer. Right click or **Delete** returns a piece to the hold; **Z** undoes.
+* Read the inspector's programme on the left. Press **Space** (Begin
+  inspection) to run it.
+* During playback: pause, step forwards and back, change speed, restart, or
+  go back to editing. A failure says exactly which rule was broken and on
+  which turn, and can jump straight to that turn.
+* Camera: **V** rotates the view, **T** toggles the top-down view, **+/-**
+  zoom. **H** shows a hint. Everything works with mouse, keyboard or touch.
 
-- scripts/rules.gd: deterministic rules, footprint validation, exhaustive bounded solver.
-- scripts/main.gd: isometric presentation, cargo editing, playback, progress.
-- data/levels.json: 20 levels (one authored tutorial plus 19 seeded, generated and reference-solver-checked puzzles). Witness and counts are development metadata.
-- tests/validate.gd: verifies each witness and solution count using Godot's own rules. Run `godot --headless --path . --script tests/validate.gd`.
+The full rules and the exact order a turn is resolved in are in
+[docs/RULES.md](docs/RULES.md).
 
-The reference JavaScript solver checked the level data during generation. Godot runtime and visual playtesting were not available in the authoring environment; run the headless test and open the project before release. No Steam or browser build is configured yet. A visual level editor, sound and hand-curation of puzzle difficulty are next-stage features.
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/sim/` | Headless simulation: level parsing, the turn resolver, the solver, campaign loading. No rendering code. |
+| `src/game/` | Presentation: 3D board, camera, play screen, audio, save data, flavour text. |
+| `src/ui/` | Menus and widgets. |
+| `src/editor/` | The level editor (Workshop). |
+| `levels/` | The campaign: `campaign.json` plus one file per chapter. Format: [docs/LEVEL_FORMAT.md](docs/LEVEL_FORMAT.md). |
+| `assets/` | Generated models (`tools/blender/build_assets.py`), generated audio (`tools/audio/build_audio.py`), Barlow fonts (OFL). |
+| `tools/` | Design and verification tools (solver CLI, route generator, forge). |
+| `tests/` | Headless test suite and browser test. |
+
+## Running locally
+
+```bash
+godot --path .
+```
+
+Developer options: enable **Developer tools** in Settings to unlock every
+level and the Workshop (level editor) on the title screen.
+
+### Tests
+
+```bash
+godot --headless --path . --script res://tests/run_tests.gd
+```
+
+The suite checks the level format, one scenario per rule, determinism, the
+save file round trip, the lazy solver against brute force enumeration, and
+every campaign level: it parses, its reference solution is a legal packing
+that wins, and the solver confirms it is solvable (and agrees with `par`).
+
+```bash
+godot --headless --path . -- --smoke
+```
+
+plays every campaign level's solution through the real game UI and visits
+every screen.
+
+### Solver
+
+```bash
+godot --headless --path . --script res://tools/solve.gd -- 3-4
+godot --headless --path . --script res://tools/solve.gd -- my_level.json --trace
+```
+
+reports solvability, the number of winning packings and distinct solution
+classes, the minimum number of turns, the most common failure reasons, a
+difficulty estimate, and an ASCII replay of a solution.
+
+### Level editor
+
+Title screen → Workshop (developer tools must be on). Paint tiles, draw
+cargo, place and programme inspectors, set goals, simulate and step through
+the inspection, run the solver (which also flags alternative solutions and
+shortcuts), playtest in 3D, save to the device, and export or import JSON.
+
+### Web export
+
+```bash
+godot --headless --path . --export-release Web build/web/index.html
+node tests/browser_test.js build/web
+```
+
+The web build is single-threaded, so it needs no special server headers.
+
+## Continuous integration
+
+`.github/workflows/build.yml` runs on every push and pull request: install
+pinned Godot 4.6.2 and export templates, import, parse-check every script,
+run the tests, run the gameplay smoke test, export web and Windows builds,
+verify the exported files, load the web build in headless Chromium, and
+upload the builds as artifacts. Pushes to `main` additionally deploy the web
+build to GitHub Pages (the repository's Pages source must be set to
+"GitHub Actions").
+
+## Credits
+
+Design, code, models and audio generated for this project. Fonts: Barlow and
+Barlow Condensed by Jeremy Tribby, SIL Open Font License (see
+`assets/fonts/LICENSE.md`). All inspection rules are fictional.

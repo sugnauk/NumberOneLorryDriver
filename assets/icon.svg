@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<rect width="128" height="128" rx="22" fill="#14191f"/>
+<rect x="14" y="40" width="70" height="46" rx="4" fill="#e8dfcc"/>
+<rect x="84" y="50" width="30" height="36" rx="5" fill="#b52a22"/>
+<rect x="92" y="56" width="16" height="12" rx="2" fill="#4a6b80"/>
+<rect x="22" y="48" width="16" height="14" fill="#c9a26b"/><rect x="40" y="48" width="16" height="14" fill="#3f7fd0"/>
+<rect x="22" y="64" width="16" height="14" fill="#c9a26b"/><rect x="58" y="64" width="16" height="14" fill="#c9a26b"/>
+<circle cx="34" cy="92" r="9" fill="#0d0d0f"/><circle cx="62" cy="92" r="9" fill="#0d0d0f"/><circle cx="100" cy="92" r="9" fill="#0d0d0f"/>
+<text x="64" y="30" font-family="Arial" font-weight="bold" font-size="20" fill="#f2b84b" text-anchor="middle">No.1</text>
+</svg>

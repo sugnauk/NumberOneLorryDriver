@@ -1,0 +1,18 @@
+{
+ "chapters": [
+  {
+   "number": 1,
+   "title": "First Delivery",
+   "inspector": "rookie",
+   "blurb": "Basic programmes, bumps, seals and the scanner. Every gap you leave is part of the Rookie's route.",
+   "file": "ch01.json"
+  },
+  {
+   "number": 2,
+   "title": "Heavy Freight",
+   "inspector": "jobsworth",
+   "blurb": "Bigger, awkward loads and fragile Wobblium crystals. Rotation is your friend.",
+   "file": "ch02.json"
+  }
+ ]
+}

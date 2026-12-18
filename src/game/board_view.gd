@@ -1,0 +1,793 @@
+extends Node3D
+## Isometric diorama renderer for one level. Purely presentational: it reads
+## Level data and Simulator snapshots and never changes game state.
+## Cell (x, y) is centred at world (x, 0, y). Floor top is y = 0.
+
+const Level = preload("res://src/sim/level.gd")
+const Style = preload("res://src/game/style.gd")
+
+const LAYER_H := 0.85
+const M := "res://assets/models/"
+
+var L
+var static_root: Node3D
+var cargo_root: Node3D
+var insp_root: Node3D
+var fx_root: Node3D
+var trail_root: Node3D
+var ghost_root: Node3D
+var hover_mesh: MeshInstance3D
+var piece_nodes: Array = []      # per piece: Node3D
+var insp_nodes: Array = []       # per inspector: Node3D
+var seal_nodes := {}             # Vector2i -> Node3D
+var gate_nodes := {}             # Vector2i -> Node3D (bars)
+var plate_nodes := {}
+var spin_nodes := {}
+var belt_nodes := []
+var wall_nodes := []             # [{node, side}] side: 0 E,1 S,2 W,3 N of interior
+var models := {}
+var _mat_cache := {}
+var selected_piece := -1
+var night := false
+var reduce_motion := false
+var _time := 0.0
+
+
+func _model(name: String) -> Node3D:
+	if not models.has(name):
+		var path := M + name + ".glb"
+		models[name] = load(path) if ResourceLoader.exists(path) else null
+	var scene: PackedScene = models[name]
+	if scene == null:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.8, 0.8, 0.8)
+		mi.mesh = bm
+		var n := Node3D.new()
+		n.add_child(mi)
+		return n
+	return scene.instantiate()
+
+
+func _mat(color: Color, alpha := 1.0, emit := 0.0, unshaded := false) -> StandardMaterial3D:
+	var key := "%s|%.2f|%.2f|%s" % [color.to_html(), alpha, emit, unshaded]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color, alpha)
+	m.roughness = 0.6
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = emit
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_cache[key] = m
+	return m
+
+
+static func _meshes(n: Node) -> Array:
+	var out := []
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		out.append_array(_meshes(c))
+	return out
+
+
+## Recolour the "panel" material slot of a model.
+func _tint(n: Node, color: Color, slot := "panel") -> void:
+	for mi in _meshes(n):
+		var mesh: Mesh = mi.mesh
+		if mesh == null:
+			continue
+		for s in range(mesh.get_surface_count()):
+			var m := mesh.surface_get_material(s)
+			if m and m.resource_name.begins_with(slot):
+				var nm: StandardMaterial3D = (m as StandardMaterial3D).duplicate() if m is StandardMaterial3D else StandardMaterial3D.new()
+				nm.albedo_color = color
+				mi.set_surface_override_material(s, nm)
+
+
+func _override_all(n: Node, mat: Material) -> void:
+	for mi in _meshes(n):
+		mi.material_override = mat
+
+
+func _shadows(n: Node, on: bool) -> void:
+	for mi in _meshes(n):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func cell_pos(c: Vector2i, layer := 0, floor_h := 0) -> Vector3:
+	return Vector3(c.x, (layer if layer > floor_h else floor_h) * LAYER_H, c.y)
+
+
+# --------------------------------------------------------------------------
+# Build
+# --------------------------------------------------------------------------
+
+func build(level) -> void:
+	L = level
+	for c in get_children():
+		c.queue_free()
+	piece_nodes.clear()
+	insp_nodes.clear()
+	seal_nodes.clear()
+	gate_nodes.clear()
+	plate_nodes.clear()
+	spin_nodes.clear()
+	belt_nodes.clear()
+	wall_nodes.clear()
+	static_root = Node3D.new()
+	cargo_root = Node3D.new()
+	insp_root = Node3D.new()
+	fx_root = Node3D.new()
+	trail_root = Node3D.new()
+	ghost_root = Node3D.new()
+	for n in [static_root, trail_root, cargo_root, insp_root, fx_root, ghost_root]:
+		add_child(n)
+	_build_trailer()
+	_build_depot()
+	_build_tiles()
+	_build_pieces()
+	_build_inspectors()
+	hover_mesh = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.96, 0.96)
+	hover_mesh.mesh = pm
+	hover_mesh.material_override = _mat(Style.AMBER, 0.35, 0.6, true)
+	hover_mesh.visible = false
+	add_child(hover_mesh)
+
+
+func center() -> Vector3:
+	return Vector3((L.w - 1) * 0.5, 0, (L.h - 1) * 0.5)
+
+
+func interior(c: Vector2i) -> bool:
+	return L.tile(c) != Level.WALL
+
+
+func _build_trailer() -> void:
+	# chassis under the floor covering the bounding box of the interior
+	var minc := Vector2i(1 << 20, 1 << 20)
+	var maxc := Vector2i(-1, -1)
+	for y in range(L.h):
+		for x in range(L.w):
+			if interior(Vector2i(x, y)):
+				minc = Vector2i(mini(minc.x, x), mini(minc.y, y))
+				maxc = Vector2i(maxi(maxc.x, x), maxi(maxc.y, y))
+	var size := Vector3(maxc.x - minc.x + 1.6, 0.5, maxc.y - minc.y + 1.6)
+	var mid := Vector3((minc.x + maxc.x) * 0.5, -0.33, (minc.y + maxc.y) * 0.5)
+	var chassis := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	chassis.mesh = bm
+	chassis.material_override = _mat(Color("#cfc6b4"))
+	chassis.position = mid
+	static_root.add_child(chassis)
+	var skirt := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(size.x - 0.4, 0.45, size.z - 0.6)
+	skirt.mesh = sm
+	skirt.material_override = _mat(Color("#2a2f35"))
+	skirt.position = mid + Vector3(0, -0.45, 0)
+	static_root.add_child(skirt)
+	# red band along the chassis, very British haulage
+	var band := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(size.x + 0.02, 0.1, size.z + 0.02)
+	band.mesh = bb
+	band.material_override = _mat(Color("#b52a22"))
+	band.position = mid + Vector3(0, -0.12, 0)
+	static_root.add_child(band)
+	var wheels := _model("trailer_wheels")
+	wheels.position = Vector3(maxc.x - 1.2, -0.95, (minc.y + maxc.y) * 0.5)
+	wheels.rotation.y = 0
+	static_root.add_child(wheels)
+	var cab := _model("lorry_cab")
+	cab.position = Vector3(minc.x - 2.6, -1.35, (minc.y + maxc.y) * 0.5)
+	static_root.add_child(cab)
+	# walls / rails around the interior
+	for y in range(-1, L.h + 1):
+		for x in range(-1, L.w + 1):
+			var c := Vector2i(x, y)
+			if interior(c):
+				continue
+			var inner_n := 0
+			for d in range(4):
+				if interior(c + Level.DIRS[d]):
+					inner_n += 1
+			if inner_n == 0:
+				continue
+			var inside_box := x > minc.x and x < maxc.x and y > minc.y and y < maxc.y
+			if inside_box and inner_n >= 2:
+				# internal bulkhead / wheel arch
+				var blk := MeshInstance3D.new()
+				var b := BoxMesh.new()
+				b.size = Vector3(0.98, 0.7, 0.98)
+				blk.mesh = b
+				blk.material_override = _mat(Color("#59636d"))
+				blk.position = Vector3(x, 0.35, y)
+				static_root.add_child(blk)
+				var cap := MeshInstance3D.new()
+				var cb := BoxMesh.new()
+				cb.size = Vector3(1.0, 0.06, 1.0)
+				cap.mesh = cb
+				cap.material_override = _mat(Style.AMBER)
+				cap.position = Vector3(x, 0.72, y)
+				static_root.add_child(cap)
+				continue
+			for d in range(4):
+				var n: Vector2i = c + Level.DIRS[d]
+				if not interior(n) or L.tile(n) == Level.WALL:
+					continue
+				if L.tile(c) == Level.DOOR:
+					continue
+				var seg := _model("wall_segment")
+				var mid_pos := (Vector3(c.x, 0, c.y) + Vector3(n.x, 0, n.y)) * 0.5
+				seg.position = mid_pos
+				seg.rotation.y = 0.0 if d % 2 == 1 else PI / 2
+				static_root.add_child(seg)
+				wall_nodes.append({"node": seg, "side": (d + 2) % 4})
+	# floor-level ground and doors handled in tiles
+
+
+func _build_depot() -> void:
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(80, 80)
+	ground.mesh = pm
+	ground.material_override = _mat(Color("#2b2e31") if not night else Color("#15181c"))
+	ground.position = Vector3(L.w * 0.5, -1.36, L.h * 0.5)
+	static_root.add_child(ground)
+	# painted bay lines
+	for i in range(-1, 3):
+		var line := MeshInstance3D.new()
+		var lm := PlaneMesh.new()
+		lm.size = Vector2(L.w + 8.0, 0.12)
+		line.mesh = lm
+		line.material_override = _mat(Color("#d9b43c"), 1.0, 0.0, false)
+		line.position = Vector3(L.w * 0.5 - 1.5, -1.35, -2.2 + i * (L.h + 4.4) / 2.0)
+		static_root.add_child(line)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(L.id)
+	var dock := _model("loading_dock")
+	dock.position = Vector3(L.w + 3.2, -1.36, L.h * 0.5)
+	static_root.add_child(dock)
+	var props := [["traffic_cone", Vector3(-1.6, -1.36, L.h + 1.2)], ["traffic_cone", Vector3(-0.8, -1.36, L.h + 1.6)],
+		["bollard", Vector3(L.w + 1.6, -1.36, -1.6)], ["bollard", Vector3(L.w + 1.6, -1.36, L.h + 1.0)],
+		["crate_stack", Vector3(L.w + 2.6, -0.36, -2.8)], ["lamp_post", Vector3(-3.5, -1.36, -2.5)],
+		["forklift", Vector3(L.w + 1.0, -1.36, L.h + 3.0)], ["crate_stack", Vector3(-6.0, -1.36, L.h + 2.5)],
+		["traffic_cone", Vector3(L.w + 0.5, -1.36, L.h + 1.4)]]
+	for p in props:
+		var n := _model(p[0])
+		n.position = p[1]
+		n.rotation.y = rng.randf_range(-0.6, 0.6)
+		static_root.add_child(n)
+
+
+func _build_tiles() -> void:
+	for y in range(L.h):
+		for x in range(L.w):
+			var c := Vector2i(x, y)
+			var t: int = L.tile(c)
+			if t == Level.WALL:
+				continue
+			var p := Vector3(x, 0, y)
+			match t:
+				Level.DECK:
+					var d := _model("deck")
+					d.position = p + Vector3(0, -0.02, 0)
+					static_root.add_child(d)
+					continue
+				Level.BELT:
+					var b := _model("conveyor")
+					b.position = p
+					b.rotation.y = -L.param(c) * PI / 2
+					static_root.add_child(b)
+					belt_nodes.append(b)
+					continue
+				Level.SPIN_CW, Level.SPIN_CCW:
+					_floor(p)
+					var s := _model("turntable")
+					s.position = p + Vector3(0, 0.01, 0)
+					if t == Level.SPIN_CCW:
+						s.scale = Vector3(1, 1, -1)
+					static_root.add_child(s)
+					spin_nodes[c] = s
+					continue
+			_floor(p)
+			match t:
+				Level.SEAL:
+					var s := _model("seal_pad")
+					s.position = p + Vector3(0, 0.005, 0)
+					static_root.add_child(s)
+					seal_nodes[c] = s
+				Level.PLATE:
+					var pl := _model("pressure_plate")
+					pl.position = p + Vector3(0, 0.02, 0)
+					_tint(pl, Style.GROUP_COLORS[L.param(c) % 4], "yellow_paint")
+					static_root.add_child(pl)
+					plate_nodes[c] = pl
+				Level.GATE:
+					var fr := _model("gate_frame")
+					fr.position = p + Vector3(0, 0.02, 0)
+					static_root.add_child(fr)
+					var bars := _model("gate_bars")
+					bars.position = p
+					var horizontal := interior(c + Vector2i(1, 0)) or interior(c + Vector2i(-1, 0))
+					bars.rotation.y = 0.0 if horizontal else PI / 2
+					_tint(bars, Style.GROUP_COLORS[L.param(c) % 4], "hivis")
+					static_root.add_child(bars)
+					gate_nodes[c] = bars
+				Level.PAD:
+					var pad := _model("delivery_pad")
+					pad.position = p + Vector3(0, 0.01, 0)
+					static_root.add_child(pad)
+					var lbl := Label3D.new()
+					lbl.text = str(L.param(c))
+					lbl.font_size = 96
+					lbl.pixel_size = 0.004
+					lbl.rotation.x = -PI / 2
+					lbl.position = p + Vector3(0, 0.04, 0)
+					lbl.modulate = Style.AMBER
+					lbl.outline_size = 0
+					static_root.add_child(lbl)
+				Level.DOOR:
+					var door := _model("door_frame")
+					door.position = p
+					# open toward the outside of the trailer
+					for d in range(4):
+						var n: Vector2i = c + Level.DIRS[d]
+						if interior(n) and L.tile(n) != Level.DOOR:
+							door.rotation.y = -float((d + 2) % 4) * PI / 2
+					static_root.add_child(door)
+					var sign := Label3D.new()
+					sign.text = "EXIT"
+					sign.font_size = 64
+					sign.pixel_size = 0.005
+					sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+					sign.position = p + Vector3(0, 1.55, 0)
+					sign.modulate = Style.GREEN
+					sign.outline_modulate = Color(0, 0, 0, 0.8)
+					sign.outline_size = 12
+					static_root.add_child(sign)
+
+
+func _floor(p: Vector3) -> void:
+	var f := _model("floor_tile")
+	f.position = p
+	_shadows(f, false)
+	static_root.add_child(f)
+
+
+func _build_pieces() -> void:
+	for i in range(L.pieces.size()):
+		var n := _make_piece(i)
+		cargo_root.add_child(n)
+		piece_nodes.append(n)
+		n.visible = false
+
+
+func _make_piece(i: int, ghost := false) -> Node3D:
+	var piece: Dictionary = L.pieces[i]
+	var root := Node3D.new()
+	root.name = "piece_%d" % i
+	var color := Style.piece_color(piece, i)
+	var cells: Array = L.shapes[i][0]
+	var body := Node3D.new()
+	body.name = "body"
+	root.add_child(body)
+	var cellset := {}
+	for off in cells:
+		cellset[off] = true
+	for off in cells:
+		for l in range(int(piece.height)):
+			var unit: Node3D
+			match piece.kind:
+				"parcel":
+					unit = _model("parcel")
+				"crystal":
+					unit = _model("crystal")
+				_:
+					unit = _model("crate")
+					_tint(unit, color)
+			unit.position = Vector3(off.x, l * LAYER_H, off.y)
+			body.add_child(unit)
+			if piece.kind == "wheel":
+				var w := _model("wheels")
+				w.position = Vector3(off.x, -0.04, off.y)
+				body.add_child(w)
+		# straps joining neighbouring cells of one piece so it reads as one load
+		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+			if cellset.has(off + d) and piece.kind not in ["parcel", "crystal"]:
+				var strap := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.3 if d.x == 0 else 0.2, 0.64 * piece.height, 0.2 if d.x == 0 else 0.3)
+				strap.mesh = bm
+				strap.material_override = _mat(color.darkened(0.15))
+				var mid := Vector3(off.x + d.x * 0.5, 0.32 * piece.height, off.y + d.y * 0.5)
+				strap.position = mid
+				body.add_child(strap)
+	var top := LAYER_H * int(piece.height) - 0.06
+	match piece.kind:
+		"arrow":
+			for off in cells:
+				var a := _model("arrow_sign")
+				a.name = "arrow"
+				a.position = Vector3(off.x, top + 0.01, off.y)
+				a.rotation.y = -int(piece.dir) * PI / 2
+				body.add_child(a)
+		"clock":
+			for off in cells:
+				var cf := _model("clock_face")
+				cf.position = Vector3(off.x, top + 0.0, off.y)
+				body.add_child(cf)
+		"phase", "toggle":
+			for off in cells:
+				var lbl := Label3D.new()
+				lbl.text = ("%d" % int(piece.phase)) if piece.kind == "phase" else "⇄"
+				if piece.kind == "phase":
+					lbl.text = "◐" if int(piece.phase) == 0 else "◑"
+				lbl.font_size = 120
+				lbl.pixel_size = 0.0035
+				lbl.rotation.x = -PI / 2
+				lbl.position = Vector3(off.x, top + 0.03, off.y)
+				lbl.modulate = Color(1, 1, 1, 0.9)
+				body.add_child(lbl)
+	if ghost:
+		_override_all(root, _mat(color, 0.45, 0.4))
+		_shadows(root, false)
+	return root
+
+
+func _build_inspectors() -> void:
+	for k in range(L.inspectors.size()):
+		var d: Dictionary = L.inspectors[k]
+		var root := Node3D.new()
+		var model := _model("inspector_" + str(d.name))
+		model.name = "model"
+		model.scale = Vector3.ONE * 1.25
+		root.add_child(model)
+		# facing marker: a small chevron on the floor in front
+		var marker := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.28, 0.24, 0.04)
+		marker.mesh = pm
+		marker.rotation = Vector3(-PI / 2, 0, -PI / 2)
+		marker.position = Vector3(0.42, 0.03, 0)
+		marker.material_override = _mat(Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER), 1.0, 0.8, true)
+		marker.name = "marker"
+		root.add_child(marker)
+		var tag := Label3D.new()
+		tag.text = "ABCDEF"[k] if L.inspectors.size() > 1 else ""
+		tag.font_size = 72
+		tag.pixel_size = 0.004
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.position = Vector3(0, 1.55, 0)
+		tag.outline_size = 14
+		tag.modulate = Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER)
+		root.add_child(tag)
+		insp_root.add_child(root)
+		insp_nodes.append(root)
+
+
+# --------------------------------------------------------------------------
+# State display
+# --------------------------------------------------------------------------
+
+func _place_transform(i: int, p: Dictionary) -> Transform3D:
+	# pieces are built from shape rotation 0; rotate around the origin cell then
+	# offset so the normalised rotated shape lands at (x, y)
+	var rot := posmod(int(p.rot), 4)
+	var basis := Basis(Vector3.UP, -rot * PI / 2)
+	var shape0: Array = L.shapes[i][0]
+	# where does the rotated (unnormalised) shape put its min corner?
+	var minx := 1 << 20
+	var miny := 1 << 20
+	for off in shape0:
+		var v: Vector2i = off
+		for _r in range(rot):
+			v = Vector2i(-v.y, v.x)
+		minx = mini(minx, v.x)
+		miny = mini(miny, v.y)
+	var origin := Vector3(int(p.x) - minx, 0, int(p.y) - miny)
+	var c0 := Vector2i(int(p.x), int(p.y))
+	var layer := int(p.get("layer", 0))
+	var fh: int = L.fh(c0)
+	origin.y = layer * LAYER_H if layer > 0 else 0.0
+	if fh > 0 and layer == fh:
+		origin.y = fh * LAYER_H
+	return Transform3D(basis, origin)
+
+
+## Show a snapshot exactly (no interpolation).
+func show_snapshot(s: Dictionary) -> void:
+	show_between(s, s, 1.0)
+
+
+## Interpolate between two consecutive snapshots, t in 0..1.
+func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
+	var e := t * t * (3.0 - 2.0 * t)
+	for i in range(L.pieces.size()):
+		var n: Node3D = piece_nodes[i]
+		var pb = b.place[i]
+		if pb == null:
+			n.visible = false
+			continue
+		n.visible = true
+		var pa = a.place[i] if a.place[i] != null else pb
+		var ta := _place_transform(i, pa)
+		var tb := _place_transform(i, pb)
+		n.transform = ta.interpolate_with(tb, e)
+		var solid: bool = b.solid[i] if e > 0.5 else a.solid[i]
+		_set_ghostly(i, not solid)
+		if i == selected_piece:
+			n.position.y += 0.08
+	for k in range(insp_nodes.size()):
+		var n: Node3D = insp_nodes[k]
+		var ia: Dictionary = a.insp[k]
+		var ib: Dictionary = b.insp[k]
+		var gone: bool = ib.gone and (t >= 0.999 or ia.gone)
+		n.visible = not gone
+		var pa := Vector3(ia.x, int(ia.h) * LAYER_H, ia.y)
+		var pb := Vector3(ib.x, int(ib.h) * LAYER_H, ib.y)
+		var pos := pa.lerp(pb, e)
+		if pa.distance_to(pb) > 0.01 and not reduce_motion:
+			pos.y += sin(e * PI) * 0.18
+		var ra := -int(ia.dir) * PI / 2
+		var rb := -int(ib.dir) * PI / 2
+		var dr := wrapf(rb - ra, -PI, PI)
+		n.position = pos
+		n.rotation.y = ra + dr * e
+		var model: Node3D = n.get_node("model")
+		model.position = Vector3.ZERO
+		model.rotation = Vector3.ZERO
+		# bump: lunge toward the blocked cell and back
+		for ev in b.events:
+			if int(ev.get("insp", -1)) == k and ev.type in ["bump", "arrow", "toggle", "clock", "crystal", "ledge"]:
+				var to := Vector3(int(ev.at[0]), pb.y, int(ev.at[1])) - pb
+				var amt := sin(t * PI) * (0.0 if reduce_motion else 0.28)
+				model.position = n.basis.inverse() * (to.normalized() * amt) if to.length() > 0 else Vector3.ZERO
+				model.rotation.z = -sin(t * PI * 2.0) * 0.15 if not reduce_motion else 0.0
+			if int(ev.get("insp", -1)) == k and ev.type == "exit":
+				model.scale = Vector3.ONE * 1.25 * (1.0 - 0.6 * e)
+		if not ib.gone:
+			model.scale = Vector3.ONE * 1.25
+	# seals
+	var stamped := {}
+	for v in b.stamped:
+		stamped[Vector2i(int(v[0]), int(v[1]))] = true
+	for c in seal_nodes:
+		var sn: Node3D = seal_nodes[c]
+		var on := stamped.has(c)
+		if sn.get_meta("stamped", null) != on:
+			sn.set_meta("stamped", on)
+			_tint(sn, Style.GREEN if on else Color("#c7262b"), "seal_red")
+	# gates
+	for c in gate_nodes:
+		var g: Node3D = gate_nodes[c]
+		var ga: bool = a.gates[L.param(c)]
+		var gb: bool = b.gates[L.param(c)]
+		var ya := -0.85 if ga else 0.0
+		var yb := -0.85 if gb else 0.0
+		g.position.y = lerpf(ya, yb, e)
+		g.visible = g.position.y > -0.8
+	# plates pressed
+	for c in plate_nodes:
+		var pressed := false
+		for ib in b.insp:
+			if not ib.gone and int(ib.x) == c.x and int(ib.y) == c.y:
+				pressed = true
+		for i in range(L.pieces.size()):
+			var p = b.place[i]
+			if p != null and b.solid[i] and L.cells_of(i, p).has(c) and int(p.get("layer", 0)) == 0:
+				pressed = true
+		plate_nodes[c].position.y = 0.0 if pressed else 0.02
+
+
+func _set_ghostly(i: int, ghost: bool) -> void:
+	var n: Node3D = piece_nodes[i]
+	var body: Node3D = n.get_node("body")
+	var want := "ghost" if ghost else "solid"
+	if body.get_meta("look", "solid") == want:
+		return
+	body.set_meta("look", want)
+	if ghost:
+		_override_all(body, _mat(Style.piece_color(L.pieces[i], i), 0.28, 0.3))
+		_shadows(body, false)
+	else:
+		_override_all(body, null)
+		_shadows(body, true)
+
+
+## Editing view: placements per piece (null = in the hold), solid at clock 0.
+func show_edit(place: Array, solid: Array) -> void:
+	var insp := []
+	for d in L.inspectors:
+		insp.append({"x": d.at.x, "y": d.at.y, "h": L.fh(d.at), "dir": int(d.dir), "gone": false})
+	var gates := []
+	gates.resize(L.groups.size())
+	gates.fill(false)
+	var s := {"place": place, "solid": solid, "insp": insp, "events": [], "stamped": [], "gates": gates}
+	show_snapshot(s)
+
+
+# --------------------------------------------------------------------------
+# Picking, ghost preview, highlights
+# --------------------------------------------------------------------------
+
+func pick(camera: Camera3D, screen: Vector2, edit_place: Array) -> Vector2i:
+	var from := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	# test raised surfaces first so clicking the top of a stack picks it
+	for layer in [2, 1, 0]:
+		var y: float = float(layer) * LAYER_H
+		if absf(dir.y) < 1e-4:
+			continue
+		var t: float = (y - from.y) / dir.y
+		if t < 0:
+			continue
+		var hit: Vector3 = from + dir * t
+		var c := Vector2i(roundi(hit.x), roundi(hit.z))
+		if not L.in_bounds(c):
+			continue
+		if layer == 0:
+			return c
+		if surface_height(c, edit_place) >= layer:
+			return c
+	return Vector2i(-1, -1)
+
+
+func surface_height(c: Vector2i, edit_place: Array) -> int:
+	var hgt: int = L.fh(c)
+	for i in range(edit_place.size()):
+		var p = edit_place[i]
+		if p == null:
+			continue
+		if L.cells_of(i, p).has(c):
+			hgt = maxi(hgt, int(p.get("layer", 0)) + int(L.pieces[i].height))
+	return hgt
+
+
+func show_hover(c: Vector2i, layer := 0) -> void:
+	if c.x < 0:
+		hover_mesh.visible = false
+		return
+	hover_mesh.visible = true
+	hover_mesh.position = Vector3(c.x, layer * LAYER_H + 0.03, c.y)
+
+
+func clear_ghost() -> void:
+	for c in ghost_root.get_children():
+		c.queue_free()
+
+
+func show_ghost(i: int, place: Dictionary, valid: bool) -> void:
+	clear_ghost()
+	var n := _make_piece(i, true)
+	n.transform = _place_transform(i, place)
+	n.position.y += 0.06
+	if not valid:
+		_override_all(n, _mat(Style.RED, 0.5, 0.6))
+	ghost_root.add_child(n)
+
+
+func set_selected(i: int) -> void:
+	selected_piece = i
+
+
+# --------------------------------------------------------------------------
+# Effects
+# --------------------------------------------------------------------------
+
+func play_events(s: Dictionary) -> void:
+	for ev in s.events:
+		match ev.type:
+			"scan":
+				_scan_beam(ev)
+			"stamp":
+				_burst(Vector3(int(ev.at[0]), 0.1, int(ev.at[1])), Style.GREEN, 18)
+			"crystal":
+				_burst(Vector3(int(ev.at[0]), 0.5, int(ev.at[1])), Color("#8ee8e0"), 40)
+			"parcel":
+				_burst(Vector3(int(ev.at[0]), 0.6, int(ev.at[1])), Style.AMBER, 16)
+			"exit":
+				_burst(Vector3(int(ev.at[0]), 0.4, int(ev.at[1])), Style.AMBER, 12)
+			"toggle", "arrow", "clock":
+				_burst(Vector3(int(ev.at[0]), 0.7, int(ev.at[1])), Color.WHITE, 8)
+
+
+func _scan_beam(ev: Dictionary) -> void:
+	var k := int(ev.insp)
+	if k < 0 or k >= insp_nodes.size():
+		return
+	var start: Vector3 = insp_nodes[k].position + Vector3(0, 0.55, 0)
+	var end := Vector3(int(ev.end[0]), start.y, int(ev.end[1]))
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	var len := start.distance_to(end) - 0.4
+	bm.size = Vector3(maxf(len, 0.1), 0.06, 0.06)
+	beam.mesh = bm
+	beam.material_override = _mat(Style.CYAN, 0.8, 3.0, true)
+	beam.position = (start + end) * 0.5
+	beam.look_at_from_position(beam.position, end, Vector3.UP)
+	beam.rotate_object_local(Vector3.UP, PI / 2)
+	fx_root.add_child(beam)
+	var tw := create_tween()
+	tw.tween_property(beam, "scale", Vector3(1, 0.1, 0.1), 0.45).set_delay(0.2)
+	tw.tween_callback(beam.queue_free)
+
+
+func _burst(at: Vector3, color: Color, amount: int) -> void:
+	if reduce_motion:
+		amount = maxi(4, amount / 4)
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = amount
+	p.lifetime = 0.7
+	p.explosiveness = 0.95
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, -7, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var m := BoxMesh.new()
+	m.size = Vector3(0.07, 0.07, 0.07)
+	p.mesh = m
+	p.material_override = _mat(color, 1.0, 1.5)
+	p.position = at
+	fx_root.add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
+
+
+func celebrate() -> void:
+	for i in range(5):
+		var c: Color = [Style.AMBER, Style.GREEN, Style.CYAN, Style.RED, Color.WHITE][i]
+		_burst(center() + Vector3(randf_range(-1.5, 1.5), 1.5, randf_range(-1.5, 1.5)), c, 30)
+
+
+## Dotted trail of the cells each inspector visited up to snapshot index.
+func show_trail(history: Array, upto: int, enabled: bool) -> void:
+	for c in trail_root.get_children():
+		c.queue_free()
+	if not enabled:
+		return
+	for k in range(L.inspectors.size()):
+		var col: Color = Style.INSPECTOR_COLORS.get(str(L.inspectors[k].name), Style.AMBER)
+		var prev := Vector3.INF
+		for s in range(0, mini(upto + 1, history.size())):
+			var a: Dictionary = history[s].insp[k]
+			var p := Vector3(a.x, int(a.h) * LAYER_H + 0.04, a.y)
+			if prev != Vector3.INF and prev.distance_to(p) > 0.01:
+				for f in [0.25, 0.5, 0.75]:
+					var dot := MeshInstance3D.new()
+					var cm := CylinderMesh.new()
+					cm.top_radius = 0.045
+					cm.bottom_radius = 0.045
+					cm.height = 0.02
+					dot.mesh = cm
+					dot.material_override = _mat(col, 0.85, 0.5, true)
+					dot.position = prev.lerp(p, f)
+					trail_root.add_child(dot)
+			prev = p
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if reduce_motion:
+		return
+	for k in range(insp_nodes.size()):
+		var marker: Node3D = insp_nodes[k].get_node_or_null("marker")
+		if marker:
+			marker.position.x = 0.42 + sin(_time * 4.0) * 0.03
+	if hover_mesh and hover_mesh.visible:
+		hover_mesh.material_override.albedo_color.a = 0.25 + 0.12 * sin(_time * 5.0)

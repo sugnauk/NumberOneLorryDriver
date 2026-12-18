@@ -1,0 +1,1041 @@
+extends Control
+## The puzzle screen: loading cargo (edit mode) and watching the inspection
+## (playback mode). Owns no rules: it asks the Simulator for outcomes.
+
+const Level = preload("res://src/sim/level.gd")
+const Simulator = preload("res://src/sim/simulator.gd")
+const Style = preload("res://src/game/style.gd")
+const W = preload("res://src/ui/widgets.gd")
+const Flavour = preload("res://src/game/flavour.gd")
+
+signal back_requested
+signal next_requested
+signal edit_level_requested(data: Dictionary)
+
+const TURN_TIME := 0.6
+
+var main            # Main node (camera, board, save)
+var board
+var rig
+var level_data: Dictionary = {}
+var L
+var mov: Array[int] = []
+var place: Array = []             # per movable piece: {x,y,rot,layer} or null
+var hand_rot: Array = []          # per movable piece: rotation used when placing
+var undo_stack: Array = []
+var selected := -1                # movable index held in hand
+var hover := Vector2i(-1, -1)
+var kb_cursor := Vector2i(-1, -1)
+var mode := "edit"
+var history: Array = []
+var sim_result := {}
+var play_index := 0
+var play_t := 0.0
+var playing := false
+var speed := 1.0
+var edits := 0
+var dragging := false
+var drag_from_board := false
+var press_pos := Vector2.ZERO
+var press_cell := Vector2i(-1, -1)
+var playtest := false             # launched from the editor
+var pending_result := false
+var test_mode := false            # no animations, used by automated tests
+
+# UI nodes
+var top_title: Label
+var top_sub: Label
+var goals_box: HBoxContainer
+var insp_panel: VBoxContainer
+var program_rows: Array = []      # per inspector: [InstrIcon]
+var hold_grid: GridContainer
+var hold_cards: Array = []
+var info_label: RichTextLabel
+var edit_bar: HBoxContainer
+var play_bar: HBoxContainer
+var turn_label: Label
+var clock_label: Label
+var message_label: Label
+var bubble: PanelContainer
+var bubble_label: Label
+var result_panel: PanelContainer
+var result_title: Label
+var result_body: Label
+var result_buttons: HBoxContainer
+var play_btn: Button
+var speed_btn: Button
+var hint_btn: Button
+var run_btn: Button
+
+
+func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
+	main = main_node
+	board = main.board
+	rig = main.rig
+	playtest = from_editor
+	level_data = level_dict
+	L = Level.from_dict(level_dict)
+	mov = L.movable_indices()
+	place.clear()
+	hand_rot.clear()
+	for k in range(mov.size()):
+		place.append(null)
+		hand_rot.append(0)
+	board.reduce_motion = bool(main.save.setting("reduce_motion", false))
+	board.night = int(L.chapter) == 10
+	board.build(L)
+	rig.yaw_index = 0
+	rig.top_down = false
+	rig.frame(board.center(), L.w, L.h, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
+	speed = float(main.save.setting("speed", 1))
+	# restore an unfinished arrangement
+	var draft = main.save.level(L.id).get("draft", null) if not playtest else null
+	if draft is Array and draft.size() == mov.size():
+		for k in range(mov.size()):
+			if draft[k] is Dictionary:
+				place[k] = draft[k]
+				hand_rot[k] = int(draft[k].get("rot", 0))
+		if Simulator.validate(L, place, false) != "":
+			for k in range(mov.size()):
+				place[k] = null
+	_build_ui()
+	_enter_edit()
+	if not playtest:
+		_say(str(level_data.get("intro", Flavour.intro_for(L))))
+
+
+# ---------------------------------------------------------------------------
+# UI construction
+# ---------------------------------------------------------------------------
+
+func _panel(min_w := 0) -> PanelContainer:
+	var p := PanelContainer.new()
+	if min_w > 0:
+		p.custom_minimum_size.x = min_w
+	return p
+
+
+func _build_ui() -> void:
+	for c in get_children():
+		c.queue_free()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = Style.theme()
+	# --- top bar
+	var top := HBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 16
+	top.offset_right = -16
+	top.offset_top = 12
+	top.add_theme_constant_override("separation", 12)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top)
+	top.add_child(Style.button("‹ Back", func(): _leave(), "Back to the depot (Esc)"))
+	var tbox := VBoxContainer.new()
+	tbox.add_theme_constant_override("separation", -4)
+	top_sub = Style.label(_subtitle(), 15, Style.AMBER, true, true)
+	top_title = Style.label(L.title, 30, Style.INK, true, true)
+	tbox.add_child(top_sub)
+	tbox.add_child(top_title)
+	top.add_child(tbox)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sp)
+	goals_box = HBoxContainer.new()
+	goals_box.add_theme_constant_override("separation", 8)
+	top.add_child(goals_box)
+	var sp2 := Control.new()
+	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sp2)
+	hint_btn = Style.button("?", func(): _show_hint(), "Hint and rules (H)")
+	top.add_child(hint_btn)
+	top.add_child(Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)"))
+	top.add_child(Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)"))
+	top.add_child(Style.button("+", func(): rig.zoom_by(0.85), "Zoom in"))
+	top.add_child(Style.button("−", func(): rig.zoom_by(1.18), "Zoom out"))
+	# --- left: inspectors and programmes
+	var left := _panel(300)
+	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	left.position = Vector2(16, 92)
+	add_child(left)
+	insp_panel = VBoxContainer.new()
+	insp_panel.add_theme_constant_override("separation", 10)
+	left.add_child(insp_panel)
+	_build_programs()
+	# --- right: the cargo hold
+	var right := _panel(292)
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right.offset_left = -16 - 292
+	right.offset_right = -16
+	right.offset_top = 92
+	add_child(right)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 8)
+	right.add_child(rv)
+	rv.add_child(Style.label("CARGO HOLD", 16, Style.MUTED, true, true))
+	hold_grid = GridContainer.new()
+	hold_grid.columns = 3
+	hold_grid.add_theme_constant_override("h_separation", 8)
+	hold_grid.add_theme_constant_override("v_separation", 8)
+	rv.add_child(hold_grid)
+	info_label = RichTextLabel.new()
+	info_label.bbcode_enabled = true
+	info_label.fit_content = true
+	info_label.custom_minimum_size = Vector2(260, 60)
+	info_label.add_theme_font_size_override("normal_font_size", 15)
+	info_label.add_theme_color_override("default_color", Style.MUTED)
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.add_child(info_label)
+	_build_hold()
+	# --- bottom: action bars
+	var bottom := VBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_bottom = -14
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.add_theme_constant_override("separation", 6)
+	add_child(bottom)
+	message_label = Style.label("", 17, Style.INK)
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	message_label.add_theme_constant_override("outline_size", 6)
+	bottom.add_child(message_label)
+	var bar_panel := _panel()
+	bottom.add_child(bar_panel)
+	var bars := HBoxContainer.new()
+	bars.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar_panel.add_child(bars)
+	edit_bar = HBoxContainer.new()
+	edit_bar.add_theme_constant_override("separation", 8)
+	bars.add_child(edit_bar)
+	edit_bar.add_child(Style.button("Undo", func(): undo(), "Undo last change (Z)"))
+	edit_bar.add_child(Style.button("Unload all", func(): reset_all(), "Return every piece to the hold"))
+	edit_bar.add_child(Style.button("Rotate", func(): rotate_held(1), "Rotate the held piece (R, right-click)"))
+	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
+	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
+	run_btn.add_theme_color_override("font_color", Style.BG)
+	edit_bar.add_child(run_btn)
+	play_bar = HBoxContainer.new()
+	play_bar.add_theme_constant_override("separation", 8)
+	bars.add_child(play_bar)
+	play_bar.add_child(Style.button("⏮", func(): seek(0), "Restart playback (Home)"))
+	play_bar.add_child(Style.button("◀", func(): step_back(), "Step back one turn (←)"))
+	play_btn = Style.button("Pause", func(): toggle_play(), "Play / pause (Space)", 96)
+	play_bar.add_child(play_btn)
+	play_bar.add_child(Style.button("▶", func(): step_forward(), "Step forward one turn (→)"))
+	speed_btn = Style.button("1×", func(): cycle_speed(), "Playback speed (S)", 60)
+	play_bar.add_child(speed_btn)
+	turn_label = Style.label("Turn 0", 20, Style.INK, true, true)
+	turn_label.custom_minimum_size.x = 110
+	turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	play_bar.add_child(turn_label)
+	clock_label = Style.label("", 16, Style.MUTED)
+	play_bar.add_child(clock_label)
+	play_bar.add_child(Style.button("Back to loading", func(): _enter_edit(), "Return to editing (Esc)"))
+	# --- speech bubble
+	bubble = _panel(380)
+	bubble.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bubble.offset_left = 16
+	bubble.offset_bottom = -110
+	bubble.offset_top = -200
+	bubble.add_theme_stylebox_override("panel", Style.flat(Color("#f4efe2"), 14, 0, Style.LINE, 16))
+	bubble_label = Style.label("", 17, Style.BG)
+	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bubble_label.custom_minimum_size.x = 340
+	bubble.add_child(bubble_label)
+	bubble.visible = false
+	bubble.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: bubble.visible = false)
+	add_child(bubble)
+	# --- result panel
+	result_panel = _panel(520)
+	result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	result_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	result_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var rvb := VBoxContainer.new()
+	rvb.add_theme_constant_override("separation", 12)
+	result_panel.add_child(rvb)
+	result_title = Style.label("", 40, Style.INK, true, true)
+	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rvb.add_child(result_title)
+	result_body = Style.label("", 18, Style.INK)
+	result_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result_body.custom_minimum_size = Vector2(480, 0)
+	result_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rvb.add_child(result_body)
+	result_buttons = HBoxContainer.new()
+	result_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	result_buttons.add_theme_constant_override("separation", 10)
+	rvb.add_child(result_buttons)
+	result_panel.visible = false
+	add_child(result_panel)
+	_refresh_goals(null)
+
+
+func _subtitle() -> String:
+	if playtest:
+		return "WORKSHOP PLAYTEST"
+	return "CHAPTER %d · SHIPMENT %d" % [int(L.chapter), int(level_data.get("index_in_chapter", 1))]
+
+
+func _build_programs() -> void:
+	for c in insp_panel.get_children():
+		c.queue_free()
+	program_rows.clear()
+	for k in range(L.inspectors.size()):
+		var d: Dictionary = L.inspectors[k]
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		var head := HBoxContainer.new()
+		var swatch := ColorRect.new()
+		swatch.color = Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER)
+		swatch.custom_minimum_size = Vector2(8, 28)
+		head.add_child(swatch)
+		var who := str(Style.INSPECTOR_TITLES.get(str(d.name), str(d.name).capitalize()))
+		if L.inspectors.size() > 1:
+			who = "ABCDEF"[k] + " · " + who
+		head.add_child(Style.label(who, 20, Style.INK, true, true))
+		box.add_child(head)
+		var note := "Loops this programme" if int(d.period) == 1 else "Acts every %d turns (from turn %d)" % [int(d.period), int(d.offset) + 1]
+		box.add_child(Style.label(note, 14, Style.MUTED))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 4)
+		flow.add_theme_constant_override("v_separation", 4)
+		flow.custom_minimum_size.x = 270
+		var row := []
+		for code in d.program:
+			var ic := W.InstrIcon.new(str(code))
+			flow.add_child(ic)
+			row.append(ic)
+		box.add_child(flow)
+		insp_panel.add_child(box)
+		program_rows.append(row)
+	if L.inspectors.size() > 1:
+		insp_panel.add_child(Style.label("Each turn A acts first, then B.", 14, Style.MUTED))
+
+
+func _build_hold() -> void:
+	for c in hold_grid.get_children():
+		c.queue_free()
+	hold_cards.clear()
+	for k in range(mov.size()):
+		var i: int = mov[k]
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(84, 84)
+		card.toggle_mode = false
+		card.focus_mode = Control.FOCUS_NONE
+		card.tooltip_text = "%s%s\n%s" % [Style.KIND_NAMES.get(L.pieces[i].kind, "Cargo"),
+			(": " + L.pieces[i].label) if L.pieces[i].label != "" else "", Style.KIND_RULES.get(L.pieces[i].kind, "")]
+		var thumb := W.PieceThumb.new(L, i)
+		thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		card.add_child(thumb)
+		var num := Style.label(str(k + 1), 13, Style.MUTED)
+		num.position = Vector2(6, 2)
+		card.add_child(num)
+		card.button_down.connect(_on_card_down.bind(k))
+		hold_grid.add_child(card)
+		hold_cards.append(card)
+	_refresh_hold()
+
+
+func _refresh_hold() -> void:
+	for k in range(hold_cards.size()):
+		var card: Button = hold_cards[k]
+		var thumb = card.get_child(0)
+		thumb.placed = place[k] != null and selected != k
+		thumb.rot = hand_rot[k]
+		thumb.queue_redraw()
+		var sel := selected == k
+		card.add_theme_stylebox_override("normal", Style.flat(Style.PANEL_2 if not sel else Style.AMBER.darkened(0.55), 10, 2 if sel else 1, Style.AMBER if sel else Style.LINE, 4))
+	var waiting := 0
+	for p in place:
+		if p == null:
+			waiting += 1
+	if selected >= 0:
+		var piece: Dictionary = L.pieces[mov[selected]]
+		info_label.text = "[b][color=#eef1ea]%s[/color][/b]\n%s\n[color=#6f7c86]R rotate · click to place · Esc put down[/color]" % [
+			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, "")]
+	elif waiting > 0:
+		info_label.text = "%d piece%s still on the dock. Pick one up, then click a floor tile.\n[color=#6f7c86]Every piece must be loaded.[/color]" % [waiting, "" if waiting == 1 else "s"]
+	else:
+		info_label.text = "[color=#64c08a]All cargo loaded.[/color] Begin the inspection when ready."
+	if run_btn:
+		run_btn.disabled = waiting > 0
+
+
+func _refresh_goals(snap) -> void:
+	for c in goals_box.get_children():
+		c.queue_free()
+	var chips := []
+	var stamped := 0
+	if snap != null:
+		stamped = snap.stamped.size()
+	if L.seals.size() > 0:
+		chips.append(["Seals %d/%d" % [stamped, L.seals.size()], stamped == L.seals.size(), "Every red seal must be stepped on."])
+	var parcels := 0
+	for p in L.pieces:
+		if p.kind == "parcel":
+			parcels += 1
+	if parcels > 0:
+		var sc: int = snap.scanned.size() if snap != null else 0
+		chips.append(["Parcels scanned %d/%d" % [sc, parcels], sc == parcels, "Each priority parcel must be scanned."])
+	if L.pads.size() > 0:
+		chips.append(["Deliver to bays", false, "Cargo with a bay number must finish on that bay."])
+	var has_crystal := false
+	for p in L.pieces:
+		has_crystal = has_crystal or p.kind == "crystal"
+	if has_crystal:
+		chips.append(["Crystals untouched", snap != null and snap.fail.find("crystal") < 0, "Never bump or scan a Wobblium crystal."])
+	var exact := int(L.goals.get("exact_turns", 0))
+	if exact > 0:
+		chips.append(["Finish on turn %d exactly" % exact, false, "The last inspector must leave on exactly this turn."])
+	if bool(L.goals.get("sync_exit", false)):
+		chips.append(["Leave together", false, "All inspectors must exit on the same turn."])
+	chips.append(["Everyone out by turn %d" % L.turns, false, "All inspectors must leave through an EXIT door."])
+	for ch in chips:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Style.flat(Style.GREEN.darkened(0.5) if ch[1] else Style.PANEL, 14, 1, Style.GREEN if ch[1] else Style.LINE, 10))
+		p.tooltip_text = ch[2]
+		p.mouse_filter = Control.MOUSE_FILTER_PASS
+		p.add_child(Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true))
+		goals_box.add_child(p)
+
+
+func _refresh_program(snap) -> void:
+	for k in range(program_rows.size()):
+		var row: Array = program_rows[k]
+		var a = snap.insp[k] if snap != null else null
+		var cur := -1
+		if a != null and str(a.instr) != "" and str(a.instr) != "-" and int(a.ip) > 0:
+			cur = (int(a.ip) - 1) % row.size()
+		var nxt := (int(a.ip) % row.size()) if a != null else 0
+		for j in range(row.size()):
+			var ic = row[j]
+			ic.state = 1 if j == cur else (3 if (j == nxt and mode == "play") else 0)
+			if a != null and a.gone:
+				ic.state = 2
+			ic.queue_redraw()
+
+
+func _say(text: String, secs := 6.0) -> void:
+	if text == "" or test_mode:
+		return
+	var d: Dictionary = L.inspectors[0]
+	bubble_label.text = "%s:  “%s”" % [Style.INSPECTOR_TITLES.get(str(d.name), "Inspector"), text]
+	bubble.visible = true
+	var my := bubble_label.text
+	get_tree().create_timer(secs).timeout.connect(func(): if bubble_label.text == my: bubble.visible = false)
+
+
+func _msg(text: String, color := Style.INK) -> void:
+	message_label.text = text
+	message_label.add_theme_color_override("font_color", color)
+
+
+func _show_hint() -> void:
+	var hint := str(level_data.get("hint", ""))
+	var lines := []
+	if hint != "":
+		lines.append(hint)
+	lines.append("Bumping into anything solid wastes that instruction: the inspector stays put.")
+	lines.append("Programmes loop forever. Inspectors stop only when they walk out of an EXIT.")
+	_show_result("Clipboard notes", "\n\n".join(lines), [["Got it", func(): result_panel.visible = false]], Style.CYAN)
+
+
+func _sync_walls() -> void:
+	# lower walls on the camera side so cargo stays visible
+	var near: Array = rig.near_sides()
+	for w in board.wall_nodes:
+		var low: bool = near.has(int(w.side)) or rig.top_down
+		w.node.scale.y = 0.35 if low else 1.0
+
+
+# ---------------------------------------------------------------------------
+# Edit mode
+# ---------------------------------------------------------------------------
+
+func _enter_edit() -> void:
+	mode = "edit"
+	playing = false
+	pending_result = false
+	result_panel.visible = false
+	edit_bar.visible = true
+	play_bar.visible = false
+	history.clear()
+	board.show_trail([], 0, false)
+	_show_edit_board()
+	_refresh_hold()
+	_refresh_goals(null)
+	_refresh_program(null)
+	_sync_walls()
+	_msg("")
+
+
+func _full_place() -> Array:
+	var full: Array = []
+	full.resize(L.pieces.size())
+	for i in range(L.pieces.size()):
+		if L.pieces[i].fixed:
+			full[i] = L.pieces[i].place
+	for k in range(mov.size()):
+		if place[k] != null and k != selected:
+			full[mov[k]] = place[k]
+	return full
+
+
+func _show_edit_board() -> void:
+	var solid := []
+	for i in range(L.pieces.size()):
+		var p: Dictionary = L.pieces[i]
+		solid.append(not ((p.kind == "phase" and int(p.phase) != 0) or (p.kind == "toggle" and not p.solid_start)))
+	board.set_selected(-1)
+	board.show_edit(_full_place(), solid)
+	_update_ghost()
+
+
+func _anchor_offset(k: int, rot: int) -> Vector2i:
+	var shape: Array = L.shapes[mov[k]][posmod(rot, 4)]
+	var sum := Vector2.ZERO
+	for v in shape:
+		sum += Vector2(v)
+	sum /= shape.size()
+	var best: Vector2i = shape[0]
+	for v in shape:
+		if Vector2(v).distance_to(sum) < Vector2(best).distance_to(sum) - 0.01:
+			best = v
+	return best
+
+
+func _place_for(k: int, cell: Vector2i) -> Dictionary:
+	var rot: int = hand_rot[k]
+	var a := _anchor_offset(k, rot)
+	var at := cell - a
+	var i: int = mov[k]
+	# choose the lowest layer that rests on the floor or on cargo
+	var layer := 0
+	var full := _full_place()
+	var shape: Array = L.shapes[i][posmod(rot, 4)]
+	for off in shape:
+		var c: Vector2i = at + off
+		if L.in_bounds(c):
+			layer = maxi(layer, board.surface_height(c, full))
+	if layer > 1:
+		layer = 1
+	return {"x": at.x, "y": at.y, "rot": rot, "layer": layer}
+
+
+func can_place(k: int, p: Dictionary) -> String:
+	var trial := place.duplicate()
+	trial[k] = p
+	for j in range(trial.size()):
+		if j == selected and j != k:
+			trial[j] = null
+	return Simulator.validate(L, trial, false)
+
+
+func _update_ghost() -> void:
+	var cell := hover if hover.x >= 0 else kb_cursor
+	if selected < 0 or cell.x < 0 or mode != "edit":
+		board.clear_ghost()
+		board.show_hover(hover if mode == "edit" else Vector2i(-1, -1))
+		return
+	var p := _place_for(selected, cell)
+	var why := can_place(selected, p)
+	board.show_ghost(mov[selected], p, why == "")
+	board.show_hover(Vector2i(-1, -1))
+	if why != "":
+		_msg(why, Style.RED.lightened(0.2))
+	else:
+		_msg("")
+
+
+func _push_undo() -> void:
+	undo_stack.append({"place": place.duplicate(true), "rot": hand_rot.duplicate()})
+	if undo_stack.size() > 200:
+		undo_stack.pop_front()
+
+
+func undo() -> void:
+	if mode != "edit" or undo_stack.is_empty():
+		return
+	var u: Dictionary = undo_stack.pop_back()
+	place = u.place
+	hand_rot = u.rot
+	selected = -1
+	main.sfx("pickup")
+	_after_change()
+
+
+func reset_all() -> void:
+	if mode != "edit":
+		return
+	_push_undo()
+	for k in range(place.size()):
+		place[k] = null
+	selected = -1
+	main.sfx("pickup")
+	_after_change()
+
+
+func _after_change() -> void:
+	_show_edit_board()
+	_refresh_hold()
+	if not playtest:
+		main.save.store_draft(L.id, place)
+
+
+func select_piece(k: int) -> void:
+	if mode != "edit":
+		return
+	if selected == k:
+		selected = -1
+	else:
+		selected = k
+		if place[k] != null:
+			hand_rot[k] = int(place[k].rot)
+		main.sfx("pickup")
+	_show_edit_board()
+	_refresh_hold()
+
+
+func rotate_held(step: int) -> void:
+	if selected < 0 or mode != "edit":
+		return
+	hand_rot[selected] = posmod(hand_rot[selected] + step, 4)
+	main.sfx("rotate")
+	_refresh_hold()
+	_update_ghost()
+
+
+func try_place(cell: Vector2i) -> bool:
+	if selected < 0:
+		return false
+	var p := _place_for(selected, cell)
+	var why := can_place(selected, p)
+	if why != "":
+		_msg(why, Style.RED.lightened(0.2))
+		main.sfx("bump", 1.4, -8)
+		return false
+	_push_undo()
+	place[selected] = p
+	edits += 1
+	var kind: String = L.pieces[mov[selected]].kind
+	main.sfx("place_metal" if kind in ["crystal", "wheel", "clock"] else "place_wood", randf_range(0.92, 1.08))
+	selected = -1     # keep the hand empty after placing; feels calmer
+	_after_change()
+	return true
+
+
+func _next_unplaced() -> int:
+	for k in range(place.size()):
+		if place[k] == null:
+			return k
+	return -1
+
+
+func piece_at_cell(c: Vector2i) -> int:
+	# topmost movable piece covering the cell
+	var best := -1
+	var best_layer := -1
+	for k in range(place.size()):
+		var p = place[k]
+		if p == null:
+			continue
+		if L.cells_of(mov[k], p).has(c) and int(p.layer) > best_layer:
+			best = k
+			best_layer = int(p.layer)
+	return best
+
+
+func return_to_hold(k: int) -> void:
+	if k < 0 or place[k] == null:
+		if k == selected:
+			selected = -1
+			_after_change()
+		return
+	_push_undo()
+	place[k] = null
+	if selected == k:
+		selected = -1
+	main.sfx("pickup")
+	_after_change()
+
+
+func _on_card_down(k: int) -> void:
+	if mode != "edit":
+		return
+	if selected != k:
+		select_piece(k)
+	else:
+		select_piece(k)  # toggles off
+		return
+	dragging = true
+	drag_from_board = false
+	press_pos = get_viewport().get_mouse_position()
+
+
+# ---------------------------------------------------------------------------
+# Inspection playback
+# ---------------------------------------------------------------------------
+
+func start_inspection() -> void:
+	if mode != "edit":
+		return
+	for p in place:
+		if p == null:
+			_msg("Load every piece of cargo before the inspection.", Style.AMBER)
+			return
+	var why := Simulator.validate(L, place)
+	if why != "":
+		_msg(why, Style.RED)
+		return
+	selected = -1
+	board.clear_ghost()
+	board.show_hover(Vector2i(-1, -1))
+	var s = Simulator.simulate(L, place, true)
+	history = s.history
+	sim_result = s.result()
+	if not playtest:
+		main.save.record_attempt(L.id)
+	mode = "play"
+	edit_bar.visible = false
+	play_bar.visible = true
+	play_index = 0
+	play_t = 0.0
+	playing = true
+	pending_result = true
+	main.sfx("windup")
+	_refresh_hold()
+	_show_frame()
+	_update_play_button()
+
+
+func _show_frame() -> void:
+	var a: Dictionary = history[play_index]
+	if play_index + 1 < history.size() and play_t > 0.0:
+		board.show_between(a, history[play_index + 1], play_t)
+	else:
+		board.show_snapshot(a)
+	var shown := play_index + (1 if play_t >= 0.5 and play_index + 1 < history.size() else 0)
+	var snap: Dictionary = history[shown]
+	turn_label.text = "Turn %d" % int(snap.turn)
+	var has_phase := false
+	for p in L.pieces:
+		has_phase = has_phase or p.kind in ["phase"]
+	clock_label.text = ("Clock %s%s" % ["even" if int(snap.clock) % 2 == 0 else "odd", "  (stopped)" if int(snap.frozen) > 0 else ""]) if has_phase or int(snap.frozen) > 0 else ""
+	_refresh_program(snap)
+	_refresh_goals(snap)
+	board.show_trail(history, shown, bool(main.save.setting("trails", true)))
+
+
+func _advance_to(i: int) -> void:
+	play_index = clampi(i, 0, history.size() - 1)
+	play_t = 0.0
+	var snap: Dictionary = history[play_index]
+	board.play_events(snap)
+	_sound_for(snap)
+	_show_frame()
+	if play_index == history.size() - 1:
+		playing = false
+		_update_play_button()
+		if pending_result:
+			pending_result = false
+			_finish()
+
+
+func _sound_for(snap: Dictionary) -> void:
+	var played := {}
+	for ev in snap.events:
+		var name := ""
+		match str(ev.type):
+			"move", "carried": name = "step"
+			"bump", "ledge": name = "bump"
+			"turn": name = "turn"
+			"stamp": name = "stamp"
+			"scan": name = "scan"
+			"parcel": name = "parcel_ok"
+			"crystal": name = "crystal"
+			"arrow": name = "arrow"
+			"toggle": name = "toggle"
+			"clock": name = "clock"
+			"gate_open", "gate_shut": name = "gate"
+			"roll": name = "belt"
+			"spin", "spin_cargo": name = "spin"
+			"exit": name = "exit"
+			"climb", "drop": name = "step"
+		if name != "" and not played.has(name):
+			played[name] = true
+			main.sfx(name, randf_range(0.95, 1.05))
+
+
+func _process(delta: float) -> void:
+	if mode != "play" or history.is_empty():
+		return
+	if playing:
+		play_t += delta * speed / TURN_TIME
+		if play_t >= 1.0:
+			_advance_to(play_index + 1)
+		else:
+			_show_frame()
+
+
+func toggle_play() -> void:
+	if mode != "play":
+		return
+	if play_index >= history.size() - 1:
+		seek(0)
+		playing = true
+	else:
+		playing = not playing
+	_update_play_button()
+
+
+func _update_play_button() -> void:
+	if play_btn:
+		play_btn.text = "Pause" if playing else "Play"
+
+
+func step_forward() -> void:
+	if mode != "play":
+		return
+	playing = false
+	_update_play_button()
+	if play_index < history.size() - 1:
+		_advance_to(play_index + 1)
+
+
+func step_back() -> void:
+	if mode != "play":
+		return
+	playing = false
+	_update_play_button()
+	play_index = maxi(0, play_index - (0 if play_t > 0.0 else 1))
+	play_t = 0.0
+	result_panel.visible = false
+	_show_frame()
+
+
+func seek(i: int) -> void:
+	if mode != "play":
+		return
+	play_index = clampi(i, 0, history.size() - 1)
+	play_t = 0.0
+	result_panel.visible = false
+	_show_frame()
+
+
+func cycle_speed() -> void:
+	speed = {1.0: 2.0, 2.0: 4.0, 4.0: 0.5, 0.5: 1.0}.get(speed, 1.0)
+	speed_btn.text = ("%.1f×" % speed) if speed < 1.0 else ("%d×" % int(speed))
+	main.save.set_setting("speed", speed)
+
+
+func _finish() -> void:
+	if sim_result.won:
+		var par := int(level_data.get("par", 0))
+		var clockwork: bool = par > 0 and int(sim_result.turns) <= par
+		var first := false
+		if not playtest:
+			first = main.save.record_win(L.id, int(sim_result.turns), clockwork, place, edits)
+			main.save.store_draft(L.id, place)
+		main.sfx("win")
+		board.celebrate()
+		var body := "Signed off in %d turns." % int(sim_result.turns)
+		if par > 0:
+			body += "  Fastest known: %d.%s" % [par, "  ⚙ Clockwork rating!" if clockwork else ""]
+		var outro := str(level_data.get("outro", ""))
+		if outro != "":
+			body += "\n\n“%s”" % outro
+		var buttons := [["Watch again", func(): seek(0); playing = true; _update_play_button()],
+			["Back to loading", func(): _enter_edit()]]
+		if playtest:
+			buttons.append(["Back to workshop", func(): back_requested.emit()])
+		else:
+			buttons.append(["Next shipment ›", func(): next_requested.emit()])
+		_show_result("SHIPMENT CLEARED", body, buttons, Style.GREEN)
+	else:
+		main.sfx("fail")
+		var ft := int(sim_result.fail_turn)
+		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
+			[["Show turn %d" % ft, func(): seek(maxi(0, ft - 1)); result_panel.visible = false],
+			["Back to loading", func(): _enter_edit()]], Style.RED)
+
+
+func _show_result(title: String, body: String, buttons: Array, color: Color) -> void:
+	result_title.text = title
+	result_title.add_theme_color_override("font_color", color)
+	result_body.text = body
+	for c in result_buttons.get_children():
+		c.queue_free()
+	for b in buttons:
+		result_buttons.add_child(Style.button(b[0], b[1]))
+	result_panel.add_theme_stylebox_override("panel", Style.flat(Color(Style.PANEL, 0.97), 16, 2, color, 24))
+	result_panel.visible = true
+
+
+# ---------------------------------------------------------------------------
+# Input
+# ---------------------------------------------------------------------------
+
+func _leave() -> void:
+	if not playtest:
+		main.save.store_draft(L.id, place)
+	back_requested.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_on_motion(event.position)
+	elif event is InputEventMouseButton:
+		_on_button(event)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_on_key(event)
+	elif event is InputEventMagnifyGesture:
+		rig.zoom_by(1.0 / event.factor)
+
+
+func _input(event: InputEvent) -> void:
+	# finish drags that started on a hold card even if released over the board
+	if dragging and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var c: Vector2i = board.pick(rig.cam, event.position, _full_place())
+		var moved: bool = event.position.distance_to(press_pos) > 12.0
+		dragging = false
+		if moved and c.x >= 0 and selected >= 0 and mode == "edit":
+			try_place(c)
+			get_viewport().set_input_as_handled()
+	elif dragging and event is InputEventMouseMotion:
+		_on_motion(event.position)
+
+
+func _on_motion(pos: Vector2) -> void:
+	if mode != "edit":
+		return
+	var c: Vector2i = board.pick(rig.cam, pos, _full_place())
+	if c != hover:
+		hover = c
+		_update_ghost()
+
+
+func _on_button(e: InputEventMouseButton) -> void:
+	if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
+		rig.zoom_by(0.92)
+		return
+	if e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
+		rig.zoom_by(1.08)
+		return
+	if mode != "edit":
+		return
+	var c: Vector2i = board.pick(rig.cam, e.position, _full_place())
+	if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+		if selected >= 0:
+			rotate_held(1)
+		else:
+			return_to_hold(piece_at_cell(c))
+		return
+	if e.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if e.pressed:
+		press_pos = e.position
+		press_cell = c
+		if selected >= 0:
+			if c.x >= 0:
+				try_place(c)
+			return
+		var k := piece_at_cell(c)
+		if k >= 0:
+			# pick up a loaded piece; dragging it moves it
+			select_piece(k)
+			dragging = true
+			drag_from_board = true
+
+
+func _on_key(e: InputEventKey) -> void:
+	var k := e.keycode
+	if mode == "edit":
+		match k:
+			KEY_R, KEY_E:
+				rotate_held(-1 if e.shift_pressed else 1)
+			KEY_Q:
+				rotate_held(-1)
+			KEY_Z:
+				undo()
+			KEY_SPACE:
+				if selected >= 0 and kb_cursor.x >= 0:
+					try_place(kb_cursor)
+				else:
+					start_inspection()
+			KEY_ENTER, KEY_KP_ENTER:
+				if selected >= 0:
+					try_place(kb_cursor if kb_cursor.x >= 0 else hover)
+				else:
+					start_inspection()
+			KEY_DELETE, KEY_BACKSPACE:
+				if selected >= 0:
+					return_to_hold(selected)
+				elif hover.x >= 0:
+					return_to_hold(piece_at_cell(hover))
+			KEY_TAB:
+				var n := place.size()
+				if n > 0:
+					select_piece(posmod(selected + (1 if not e.shift_pressed else -1), n))
+			KEY_ESCAPE:
+				if selected >= 0:
+					selected = -1
+					_after_change()
+				else:
+					_leave()
+			KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_W, KEY_A, KEY_S, KEY_D:
+				_move_cursor(k)
+			KEY_T:
+				rig.toggle_top_down(); _sync_walls()
+			KEY_V:
+				rig.rotate_view(1); _sync_walls()
+			KEY_H:
+				_show_hint()
+			_:
+				if k >= KEY_1 and k <= KEY_9:
+					var idx := k - KEY_1
+					if idx < place.size():
+						select_piece(idx)
+	else:
+		match k:
+			KEY_SPACE, KEY_P:
+				toggle_play()
+			KEY_RIGHT, KEY_PERIOD:
+				step_forward()
+			KEY_LEFT, KEY_COMMA:
+				step_back()
+			KEY_HOME:
+				seek(0)
+			KEY_S:
+				cycle_speed()
+			KEY_ESCAPE, KEY_E:
+				_enter_edit()
+			KEY_T:
+				rig.toggle_top_down(); _sync_walls()
+			KEY_V:
+				rig.rotate_view(1); _sync_walls()
+
+
+func _move_cursor(k: int) -> void:
+	if kb_cursor.x < 0:
+		kb_cursor = Vector2i(L.inspectors[0].at)
+	var d := Vector2i.ZERO
+	match k:
+		KEY_UP, KEY_W: d = Vector2i(0, -1)
+		KEY_DOWN, KEY_S: d = Vector2i(0, 1)
+		KEY_LEFT, KEY_A: d = Vector2i(-1, 0)
+		KEY_RIGHT, KEY_D: d = Vector2i(1, 0)
+	# grid axes, turned with the camera so "up" stays roughly away from the viewer
+	for _i in range(rig.yaw_index):
+		d = Vector2i(-d.y, d.x)
+	kb_cursor = Vector2i(clampi(kb_cursor.x + d.x, 0, L.w - 1), clampi(kb_cursor.y + d.y, 0, L.h - 1))
+	hover = Vector2i(-1, -1)
+	board.show_hover(kb_cursor)
+	_update_ghost()
+	if selected < 0:
+		board.show_hover(kb_cursor)

@@ -1,0 +1,174 @@
+extends RefCounted
+## Shared visual language: colours for cargo types, UI theme, fonts.
+
+const BG := Color("#14191f")
+const PANEL := Color("#1d252d")
+const PANEL_2 := Color("#26313b")
+const LINE := Color("#3a4652")
+const INK := Color("#eef1ea")
+const MUTED := Color("#9aa7b1")
+const AMBER := Color("#f2b84b")
+const RED := Color("#e5584f")
+const GREEN := Color("#64c08a")
+const CYAN := Color("#5cc8d8")
+
+const KIND_COLORS := {
+	"crate": Color("#c9a26b"),
+	"arrow": Color("#3f7fd0"),
+	"phase": Color("#9b6fd6"),
+	"toggle": Color("#e07a3f"),
+	"wheel": Color("#56a874"),
+	"parcel": Color("#bf9563"),
+	"crystal": Color("#8ee8e0"),
+	"clock": Color("#d9b54a"),
+	"tall": Color("#a9825a"),
+}
+const GROUP_COLORS := [Color("#e07a3f"), Color("#4fb3c9"), Color("#d6c548"), Color("#c55fa8")]
+const KIND_NAMES := {
+	"crate": "Crate", "arrow": "Arrow crate", "phase": "Phase crate", "toggle": "Toggle crate",
+	"wheel": "Wheeled crate", "parcel": "Priority parcel", "crystal": "Wobblium crystal",
+	"clock": "Clock crate", "tall": "Tall crate",
+}
+const KIND_RULES := {
+	"crate": "Solid. A bump wastes the inspector's instruction.",
+	"arrow": "When bumped, turns the inspector to face the arrow.",
+	"phase": "Solid on even clock ticks, ghostly on odd ones (or the reverse).",
+	"toggle": "When bumped, every toggle crate of its colour flips solid/ghost.",
+	"wheel": "Rides conveyor belts one tile per turn.",
+	"parcel": "Must be scanned before everyone signs off.",
+	"crystal": "Never bump or scan it. It is extremely unstable.",
+	"clock": "When bumped, stops the board clock for two turns.",
+	"tall": "Two layers tall: can't be climbed.",
+}
+const INSTR_NAMES := {
+	"F": "Forward", "B": "Back", "L": "Turn left", "R": "Turn right", "U": "About turn",
+	"W": "Wait", "D": "Dash (two steps)", "S": "Scan", "C": "Climb", "X": "Repeat last",
+}
+const INSTR_GLYPH := {
+	"F": "↑", "B": "↓", "L": "↶", "R": "↷", "U": "⟲", "W": "·", "D": "⇈", "S": "◉", "C": "⤒", "X": "↻",
+}
+const INSPECTOR_TITLES := {
+	"rookie": "The Rookie", "jobsworth": "The Jobsworth", "perfectionist": "The Perfectionist",
+	"veteran": "The Veteran", "manager": "The Department Manager", "chief": "The Chief Inspector",
+	"algorithm": "The Algorithm",
+}
+const INSPECTOR_COLORS := {
+	"rookie": Color("#f2c230"), "jobsworth": Color("#f07a2a"), "perfectionist": Color("#9aa3b0"),
+	"veteran": Color("#9c6b43"), "manager": Color("#3d5fa8"), "chief": Color("#e9e4d6"), "algorithm": Color("#5cc8d8"),
+}
+
+static var _theme: Theme
+static var font_body: Font
+static var font_bold: Font
+static var font_display: Font
+static var font_display_bold: Font
+
+
+static func fonts() -> void:
+	if font_body:
+		return
+	font_body = _load_font("res://assets/fonts/Barlow-Regular.ttf")
+	font_bold = _load_font("res://assets/fonts/Barlow-SemiBold.ttf")
+	font_display = _load_font("res://assets/fonts/BarlowCondensed-Medium.ttf")
+	font_display_bold = _load_font("res://assets/fonts/BarlowCondensed-Bold.ttf")
+
+
+static func _load_font(path: String) -> Font:
+	if ResourceLoader.exists(path):
+		return load(path)
+	return ThemeDB.fallback_font
+
+
+static func flat(color: Color, radius := 8, border := 0, border_color := LINE, pad := 10) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(radius)
+	s.set_border_width_all(border)
+	s.border_color = border_color
+	s.content_margin_left = pad
+	s.content_margin_right = pad
+	s.content_margin_top = pad * 0.6
+	s.content_margin_bottom = pad * 0.6
+	s.anti_aliasing = true
+	return s
+
+
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	fonts()
+	var t := Theme.new()
+	t.default_font = font_body
+	t.default_font_size = 18
+	t.set_color("font_color", "Label", INK)
+	t.set_color("font_color", "Button", INK)
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_pressed_color", "Button", BG)
+	t.set_color("font_disabled_color", "Button", Color(MUTED, 0.5))
+	t.set_font("font", "Button", font_bold)
+	t.set_font_size("font_size", "Button", 18)
+	t.set_stylebox("normal", "Button", flat(PANEL_2, 8, 1, LINE, 14))
+	t.set_stylebox("hover", "Button", flat(PANEL_2.lightened(0.12), 8, 1, AMBER, 14))
+	t.set_stylebox("pressed", "Button", flat(AMBER, 8, 1, AMBER, 14))
+	t.set_stylebox("disabled", "Button", flat(PANEL.darkened(0.1), 8, 1, PANEL_2, 14))
+	t.set_stylebox("focus", "Button", flat(Color(0, 0, 0, 0), 8, 2, CYAN, 14))
+	t.set_stylebox("panel", "PanelContainer", flat(Color(PANEL, 0.94), 12, 1, LINE, 14))
+	t.set_stylebox("panel", "Panel", flat(Color(PANEL, 0.94), 12, 1, LINE, 14))
+	t.set_color("font_color", "CheckButton", INK)
+	t.set_font_size("font_size", "CheckButton", 18)
+	t.set_stylebox("slider", "HSlider", flat(PANEL_2, 4, 0, LINE, 2))
+	t.set_stylebox("grabber_area", "HSlider", flat(AMBER, 4, 0, LINE, 2))
+	t.set_stylebox("grabber_area_highlight", "HSlider", flat(AMBER.lightened(0.2), 4, 0, LINE, 2))
+	t.set_stylebox("normal", "LineEdit", flat(BG, 6, 1, LINE, 8))
+	t.set_stylebox("focus", "LineEdit", flat(BG, 6, 1, CYAN, 8))
+	t.set_stylebox("normal", "TextEdit", flat(BG, 6, 1, LINE, 8))
+	t.set_stylebox("panel", "PopupMenu", flat(PANEL, 8, 1, LINE, 8))
+	t.set_stylebox("normal", "OptionButton", flat(PANEL_2, 8, 1, LINE, 10))
+	t.set_stylebox("hover", "OptionButton", flat(PANEL_2.lightened(0.1), 8, 1, AMBER, 10))
+	t.set_stylebox("pressed", "OptionButton", flat(PANEL_2, 8, 1, AMBER, 10))
+	t.set_stylebox("panel", "TooltipPanel", flat(Color("#0e1216"), 6, 1, AMBER, 8))
+	t.set_color("font_color", "TooltipLabel", INK)
+	t.set_font_size("font_size", "TooltipLabel", 16)
+	t.set_stylebox("scroll", "VScrollBar", flat(Color(0, 0, 0, 0.2), 4, 0, LINE, 2))
+	t.set_stylebox("grabber", "VScrollBar", flat(LINE, 4, 0, LINE, 2))
+	_theme = t
+	return t
+
+
+static func label(text: String, size := 18, color := INK, bold := false, display := false) -> Label:
+	fonts()
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if display:
+		l.add_theme_font_override("font", font_display_bold if bold else font_display)
+	elif bold:
+		l.add_theme_font_override("font", font_bold)
+	return l
+
+
+static func button(text: String, cb: Callable, tooltip := "", min_w := 0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tooltip
+	b.focus_mode = Control.FOCUS_ALL
+	if min_w > 0:
+		b.custom_minimum_size.x = min_w
+	b.custom_minimum_size.y = 44
+	b.pressed.connect(cb)
+	b.pressed.connect(func():
+		var s = b.get_node_or_null("/root/Sfx")
+		if s: s.play("ui_click"))
+	return b
+
+
+const CRATE_TINTS := [Color("#c9a26b"), Color("#b98552"), Color("#d8bf8c"), Color("#9c8a6a"), Color("#a7795a"), Color("#c3ad7d"), Color("#8f9a7a")]
+
+
+static func piece_color(piece: Dictionary, index := -1) -> Color:
+	if piece.kind == "crate" and index >= 0:
+		return CRATE_TINTS[index % CRATE_TINTS.size()]
+	if piece.kind == "toggle":
+		return GROUP_COLORS[int(piece.group) % GROUP_COLORS.size()]
+	return KIND_COLORS.get(piece.kind, KIND_COLORS.crate)

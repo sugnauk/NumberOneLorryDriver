@@ -1,0 +1,159 @@
+extends RefCounted
+## Small custom-drawn controls. Icons are vector-drawn so they look identical
+## on every platform (no reliance on font glyph coverage).
+
+const Style = preload("res://src/game/style.gd")
+const Level = preload("res://src/sim/level.gd")
+
+
+class InstrIcon extends Control:
+	var code := "F"
+	var state := 0          # 0 normal, 1 current, 2 done, 3 upcoming highlight
+	var color := Style.INK
+
+	func _init(c := "F") -> void:
+		code = c
+		custom_minimum_size = Vector2(40, 40)
+		tooltip_text = Style.INSTR_NAMES.get(code, code)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size).grow(-2)
+		var bg := Style.PANEL_2
+		var fg := Style.INK
+		match state:
+			1:
+				bg = Style.AMBER
+				fg = Style.BG
+			2:
+				bg = Style.PANEL
+				fg = Style.MUTED
+		draw_style_box(Style.flat(bg, 7, 1 if state != 1 else 0, Style.LINE, 0), r)
+		var c := r.get_center()
+		var s := r.size.x * 0.28
+		var w := maxf(2.5, r.size.x * 0.075)
+		match code:
+			"F":
+				_arrow(c + Vector2(0, s), c - Vector2(0, s), fg, w)
+			"B":
+				_arrow(c - Vector2(0, s), c + Vector2(0, s), fg, w)
+			"D":
+				_arrow(c + Vector2(0, s), c - Vector2(0, s * 0.2), fg, w)
+				_arrow(c + Vector2(0, s * 0.2), c - Vector2(0, s * 1.05), fg, w)
+			"L", "R":
+				var sign := -1.0 if code == "L" else 1.0
+				var pts := PackedVector2Array()
+				for i in range(13):
+					var a := PI * (0.5 + 0.5 * float(i) / 12.0)
+					pts.append(c + Vector2(-sign * cos(a) * s * 0.9 + sign * s * 0.1, s * 0.7 - sin(a) * s * 1.2) + Vector2(0, -s * 0.05))
+				draw_polyline(pts, fg, w, true)
+				var tip := pts[pts.size() - 1]
+				_head(tip, Vector2(sign, 0), fg, s * 0.55)
+			"U":
+				var pts2 := PackedVector2Array()
+				for i in range(17):
+					var a := PI * float(i) / 16.0
+					pts2.append(c + Vector2(cos(a) * s * 0.6, -sin(a) * s * 0.6) + Vector2(0, -s * 0.1))
+				pts2.insert(0, pts2[0] + Vector2(0, s * 0.9))
+				draw_polyline(pts2, fg, w, true)
+				_head(pts2[pts2.size() - 1] + Vector2(0, s * 0.55), Vector2(0, 1), fg, s * 0.55)
+				draw_line(pts2[pts2.size() - 1], pts2[pts2.size() - 1] + Vector2(0, s * 0.4), fg, w, true)
+			"W":
+				draw_rect(Rect2(c + Vector2(-s * 0.55, -s * 0.7), Vector2(s * 0.35, s * 1.4)), fg)
+				draw_rect(Rect2(c + Vector2(s * 0.2, -s * 0.7), Vector2(s * 0.35, s * 1.4)), fg)
+			"S":
+				draw_arc(c + Vector2(-s * 0.35, 0), s * 0.38, 0, TAU, 20, fg, w, true)
+				for i in range(3):
+					var y := (i - 1) * s * 0.45
+					draw_line(c + Vector2(s * 0.15, y * 0.4), c + Vector2(s * 1.05, y), Style.CYAN if state != 1 else fg, w * 0.8, true)
+			"C":
+				var p := PackedVector2Array([c + Vector2(-s, s * 0.8), c + Vector2(-s * 0.2, s * 0.8), c + Vector2(-s * 0.2, 0), c + Vector2(s, 0)])
+				draw_polyline(p, fg, w, true)
+				_arrow(c + Vector2(s * 0.4, -s * 0.1), c + Vector2(s * 0.4, -s * 1.0), fg, w)
+			"X":
+				draw_arc(c, s * 0.75, -PI * 0.2, PI * 1.4, 24, fg, w, true)
+				_head(c + Vector2(cos(-PI * 0.2), sin(-PI * 0.2)) * s * 0.75, Vector2(0.3, 1).normalized(), fg, s * 0.5)
+			_:
+				draw_string(Style.font_bold if Style.font_bold else ThemeDB.fallback_font, c + Vector2(-6, 6), code, HORIZONTAL_ALIGNMENT_CENTER, -1, 18, fg)
+
+	func _arrow(from: Vector2, to: Vector2, col: Color, w: float) -> void:
+		draw_line(from, to + (from - to).normalized() * w, col, w, true)
+		_head(to, (to - from).normalized(), col, size.x * 0.2)
+
+	func _head(tip: Vector2, dir: Vector2, col: Color, s: float) -> void:
+		var n := Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([tip, tip - dir * s + n * s * 0.6, tip - dir * s - n * s * 0.6]), col)
+
+
+class PieceThumb extends Control:
+	## Draws a cargo piece's footprint, coloured by kind.
+	var level
+	var index := -1
+	var rot := 0
+	var placed := false
+	var selected := false
+	var cell := 16.0
+
+	func _init(lv, i: int) -> void:
+		level = lv
+		index = i
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var shape: Array = level.shapes[i][0]
+		var mx := 0
+		var my := 0
+		for v in shape:
+			mx = maxi(mx, v.x)
+			my = maxi(my, v.y)
+		var n := maxi(mx, my) + 1
+		cell = clampf(64.0 / n, 10.0, 22.0)
+		custom_minimum_size = Vector2(68, 68)
+
+	func _draw() -> void:
+		var piece: Dictionary = level.pieces[index]
+		var shape: Array = level.shapes[index][posmod(rot, 4)]
+		var mx := 0
+		var my := 0
+		for v in shape:
+			mx = maxi(mx, v.x)
+			my = maxi(my, v.y)
+		var origin := (size - Vector2(mx + 1, my + 1) * cell) * 0.5
+		var col := Style.piece_color(piece, index)
+		if placed:
+			col = col.darkened(0.55)
+		for v in shape:
+			var r := Rect2(origin + Vector2(v.x, v.y) * cell, Vector2(cell, cell)).grow(-1.5)
+			draw_rect(r, col)
+			draw_rect(r, col.darkened(0.35), false, 1.5)
+			_glyph(piece, r)
+
+	func _glyph(piece: Dictionary, r: Rect2) -> void:
+		var c := r.get_center()
+		var s := r.size.x * 0.32
+		var ink := Color(1, 1, 1, 0.92) if not placed else Color(1, 1, 1, 0.35)
+		match piece.kind:
+			"arrow":
+				var d := Level.DIRS[Level.arrow_dir(piece, rot)]
+				var v := Vector2(d.x, d.y)
+				var n := Vector2(-v.y, v.x)
+				draw_colored_polygon(PackedVector2Array([c + v * s, c - v * s * 0.7 + n * s * 0.7, c - v * s * 0.7 - n * s * 0.7]), ink)
+			"parcel":
+				draw_line(c - Vector2(s, 0), c + Vector2(s, 0), Color("#f3e4bf"), 2)
+				draw_line(c - Vector2(0, s), c + Vector2(0, s), Color("#f3e4bf"), 2)
+			"crystal":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 1.2), c + Vector2(s * 0.7, 0), c + Vector2(0, s * 1.2), c + Vector2(-s * 0.7, 0)]), Color("#e8fffd"))
+			"phase":
+				draw_arc(c, s * 0.9, 0, TAU, 16, ink, 2)
+				draw_circle(c, s * 0.5, ink if int(piece.phase) == 0 else Color(0, 0, 0, 0.3))
+			"toggle":
+				draw_line(c - Vector2(s, s * 0.4), c + Vector2(s, s * 0.4), ink, 2)
+				draw_line(c - Vector2(s, -s * 0.4), c + Vector2(s, -s * 0.4), ink, 2)
+			"clock":
+				draw_arc(c, s * 0.9, 0, TAU, 16, ink, 2)
+				draw_line(c, c + Vector2(0, -s * 0.7), ink, 2)
+				draw_line(c, c + Vector2(s * 0.5, 0), ink, 2)
+			"wheel":
+				draw_circle(c + Vector2(-s * 0.5, s * 0.5), s * 0.3, ink)
+				draw_circle(c + Vector2(s * 0.5, s * 0.5), s * 0.3, ink)
+			"tall":
+				draw_line(c - Vector2(s, 0), c + Vector2(s, 0), ink, 2)
+				draw_line(c - Vector2(s, s * 0.6), c + Vector2(s, s * 0.6), ink, 2)

@@ -40,6 +40,7 @@ func _initialize() -> void:
 	var budget_ms := 1 << 40
 	var node_limit := 400000
 	var dump_path := ""
+	var solve_ms := 12000
 	var t_start := Time.get_ticks_msec()
 	var i := 1
 	while i < args.size():
@@ -51,6 +52,7 @@ func _initialize() -> void:
 			"--budget": budget_ms = int(args[i + 1]) * 1000
 			"--nodes": node_limit = int(args[i + 1])
 			"--dump": dump_path = args[i + 1]
+			"--solve-ms": solve_ms = int(args[i + 1])
 		i += 2
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary:
@@ -176,7 +178,7 @@ func _initialize() -> void:
 			L = Level.from_dict(lv)
 		var solver = Solver.new(L)
 		solver.node_limit = node_limit
-		solver.time_limit_ms = maxi(5000, mini(12000, budget_ms - (Time.get_ticks_msec() - t_start)))
+		solver.time_limit_ms = maxi(5000, mini(solve_ms, budget_ms - (Time.get_ticks_msec() - t_start)))
 		var r: Dictionary = solver.solve()
 		if not r.complete:
 			print("  (incomplete search, %d nodes)" % r.nodes)

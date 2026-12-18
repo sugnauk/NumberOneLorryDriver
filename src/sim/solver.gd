@@ -61,6 +61,8 @@ var fail_reasons := {}
 var near_misses := 0
 var complete := true
 var max_classes := 64
+var give_up_classes := 0       # >0: stop (too_many = true) once more classes than this are found
+var too_many := false
 var stop_at_first := false
 var mode := "auto"
 var pack_sample: Array = []
@@ -232,6 +234,7 @@ func solve() -> Dictionary:
 	return {
 		"mode": used,
 		"complete": complete,
+		"too_many": too_many,
 		"nodes": nodes,
 		"leaves": leaves,
 		"arrangements": arrangements,
@@ -267,6 +270,9 @@ func _record(s, placements: Array) -> void:
 		var sig: String = s.signature()
 		if not classes.has(sig) and classes.size() < max_classes:
 			classes[sig] = {"placements": placements, "turns": s.turn, "touched": s.touched.keys()}
+			if give_up_classes > 0 and classes.size() > give_up_classes:
+				too_many = true
+				complete = false
 	else:
 		var why: String = s.fail
 		var cut := why.find(": ")

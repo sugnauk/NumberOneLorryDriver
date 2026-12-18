@@ -6,6 +6,8 @@ extends Node
 const PATH := "user://save.json"
 const VERSION := 1
 
+var path := PATH   # tests point this elsewhere
+
 var data := {
 	"version": VERSION,
 	"levels": {},          # id -> {done:bool, best_turns:int, clockwork:bool, attempts:int, placements:[...]}
@@ -25,9 +27,9 @@ func _ready() -> void:
 
 
 func load_data() -> void:
-	if not FileAccess.file_exists(PATH):
+	if not FileAccess.file_exists(path):
 		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary:
 		for k in parsed:
 			if data.has(k) and data[k] is Dictionary and parsed[k] is Dictionary:
@@ -37,14 +39,14 @@ func load_data() -> void:
 
 
 func save_data() -> void:
-	var tmp := PATH + ".tmp"
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("Could not write save file")
 		return
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(PATH))
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
 	changed.emit()
 
 

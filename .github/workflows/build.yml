@@ -1,8 +1,11 @@
-name: Build and test Godot game
+name: Build, test and deploy
+
+# Every push and pull request is imported, checked, tested and exported.
+# Only pushes to main deploy the web build to GitHub Pages.
 
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -10,63 +13,129 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.6.2"
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      GODOT_VERSION: "4.3"
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot and export templates
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-v1
+
+      - name: Install pinned Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           BASE="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
           curl --fail --location --retry 3 "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          sudo install -m 755 "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          mkdir -p ~/godot-bin
+          unzip -q /tmp/godot.zip -d ~/godot-bin
           curl --fail --location --retry 3 "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o /tmp/templates.zip
           unzip -q /tmp/templates.zip -d /tmp/godot-templates
-          mkdir -p "$HOME/.local/share/godot/export_templates"
-          mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          DEST="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$DEST"
+          # keep only what this project exports, to keep the cache small
+          cp /tmp/godot-templates/templates/version.txt "$DEST/"
+          cp /tmp/godot-templates/templates/web_*.zip "$DEST/"
+          cp /tmp/godot-templates/templates/windows_*x86_64*.exe "$DEST/"
+          ls -la "$DEST"
+
+      - name: Put Godot on the PATH
+        run: |
+          sudo install -m 755 ~/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
           godot --version
+
       - name: Import project
-        run: godot --headless --path . --editor --import
-      - name: Validate all puzzles
-        run: godot --headless --path . --script tests/validate.gd
-      - name: Smoke test main scene
         run: |
           set -o pipefail
-          godot --headless --path . --quit-after 5 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/godot-smoke.log; then exit 1; fi
-      - name: Export web game
+          godot --headless --path . --import 2>&1 | tee /tmp/import.log
+          if grep -E 'SCRIPT ERROR|Parse Error' /tmp/import.log; then exit 1; fi
+
+      - name: Check every script parses
+        run: bash tools/check_scripts.sh
+
+      - name: Run tests (rules, solver, save, every campaign level)
+        run: godot --headless --path . --script res://tests/run_tests.gd
+
+      - name: Gameplay smoke test (every level played through the real UI)
         run: |
-          mkdir -p build/web
+          set -o pipefail
+          godot --headless --path . -- --smoke 2>&1 | tee /tmp/smoke.log
+          grep -q 'SMOKE OK' /tmp/smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/smoke.log; then exit 1; fi
+
+      - name: Export web (single-threaded) and Windows builds
+        run: |
+          mkdir -p build/web build/windows
           godot --headless --path . --export-release Web build/web/index.html
-          test -s build/web/index.html
-          test -s build/web/index.wasm
-          test -s build/web/index.pck
+          godot --headless --path . --export-release Windows build/windows/NumberOneLorryDriver.exe
+
+      - name: Verify exported files
+        run: |
+          for f in index.html index.js index.wasm index.pck; do test -s build/web/$f || { echo "missing $f"; exit 1; }; done
+          test -s build/windows/NumberOneLorryDriver.exe
+          ls -la build/web build/windows
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Browser test of the web build
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+          node tests/browser_test.js build/web browser.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: browser*.png
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v4
         with:
           name: NumberOneLorryDriver-Web
           path: build/web/
           if-no-files-found: error
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NumberOneLorryDriver-Windows
+          path: build/windows/
+          if-no-files-found: error
+
       - name: Upload Pages site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
 
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
       - name: Deploy web game
         id: deployment
         uses: actions/deploy-pages@v4

@@ -50,7 +50,12 @@ func _ready() -> void:
 ##   --autosolve        load the level's stored solution and start the inspection
 ##   --step N           jump playback to snapshot N
 ##   --shot FILE        save a screenshot after --after seconds, then quit
+##   --smoke [N]        play the stored solution of every Nth level through the
+##                      real UI at high speed, visit every screen, exit 1 on failure
 func _automation(args: PackedStringArray) -> void:
+	if "--smoke" in args:
+		_smoke(args)
+		return
 	if "--autosolve" in args and screen and screen.has_method("start_inspection"):
 		var lv: Dictionary = campaign.levels[current_index]
 		for k in range(lv.solution.size()):
@@ -77,6 +82,47 @@ func _automation(args: PackedStringArray) -> void:
 		get_viewport().get_texture().get_image().save_png(path)
 		print("screenshot saved ", path)
 		get_tree().quit()
+
+
+func _smoke(args: PackedStringArray) -> void:
+	var stride := 1
+	var at := args.find("--smoke")
+	if at + 1 < args.size() and args[at + 1].is_valid_int():
+		stride = maxi(1, int(args[at + 1]))
+	var bad := 0
+	for screen_name in ["title", "select", "settings", "credits", "editor"]:
+		match screen_name:
+			"title": show_title()
+			"select": show_select(0)
+			"settings": show_settings()
+			"credits": show_credits()
+			"editor": show_editor({})
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("SMOKE screen ", screen_name, " ok")
+	var i := 0
+	while i < campaign.levels.size():
+		var lv: Dictionary = campaign.levels[i]
+		play_level(i)
+		await get_tree().process_frame
+		for k in range(lv.solution.size()):
+			screen.place[k] = lv.solution[k]
+			screen.hand_rot[k] = int(lv.solution[k].get("rot", 0))
+		screen._show_edit_board()
+		screen._refresh_hold()
+		screen.start_inspection()
+		screen.speed = 60.0
+		var frames := 0
+		while screen.mode == "play" and screen.play_index < screen.history.size() - 1 and frames < 3000:
+			await get_tree().process_frame
+			frames += 1
+		var won: bool = screen.sim_result.get("won", false)
+		print("SMOKE level %s %s (%d frames)" % [lv.id, "won" if won else "FAILED " + str(screen.sim_result.get("fail", "")), frames])
+		if not won:
+			bad += 1
+		i += stride
+	print("SMOKE %s" % ("OK" if bad == 0 else "FAILED"))
+	get_tree().quit(1 if bad > 0 else 0)
 
 
 func _build_world() -> void:

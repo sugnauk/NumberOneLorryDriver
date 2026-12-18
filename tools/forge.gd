@@ -16,12 +16,13 @@ const Level = preload("res://src/sim/level.gd")
 const Simulator = preload("res://src/sim/simulator.gd")
 const Solver = preload("res://src/sim/solver.gd")
 
-# plan characters for single-cell special cargo (shape [[0,0]])
+# plan characters for single-cell special cargo (shape [[0,0]]); chosen so
+# they never clash with map tiles (plates a-h, gates A-H, belts, pads 1-9)
 const SPECIAL = {
-	"p": {"kind": "parcel"}, "k": {"kind": "crystal"}, "c": {"kind": "clock"},
-	">": {"kind": "arrow", "dir": 0}, "V": {"kind": "arrow", "dir": 1},
-	"<": {"kind": "arrow", "dir": 2}, "A": {"kind": "arrow", "dir": 3},
-	"f": {"kind": "phase", "phase": 0}, "g": {"kind": "phase", "phase": 1},
+	"p": {"kind": "parcel"}, "k": {"kind": "crystal"}, "z": {"kind": "clock"},
+	"m": {"kind": "arrow", "dir": 0}, "n": {"kind": "arrow", "dir": 1},
+	"o": {"kind": "arrow", "dir": 2}, "q": {"kind": "arrow", "dir": 3},
+	"y": {"kind": "phase", "phase": 0}, "j": {"kind": "phase", "phase": 1},
 	"t": {"kind": "toggle", "group": "a"}, "u": {"kind": "toggle", "group": "b"},
 	"w": {"kind": "wheel"},
 }
@@ -35,6 +36,9 @@ func _initialize() -> void:
 	rng.seed = 1
 	var min_size := 2
 	var max_size := 4
+	var budget_ms := 1 << 40
+	var node_limit := 400000
+	var t_start := Time.get_ticks_msec()
 	var i := 1
 	while i < args.size():
 		match args[i]:
@@ -42,10 +46,28 @@ func _initialize() -> void:
 			"--seed": rng.seed = int(args[i + 1])
 			"--min": min_size = int(args[i + 1])
 			"--max": max_size = int(args[i + 1])
+			"--budget": budget_ms = int(args[i + 1]) * 1000
+			"--nodes": node_limit = int(args[i + 1])
 		i += 2
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary:
+		printerr("cannot read concept file ", path)
+		quit(2)
+		return
+	var d: Dictionary = parsed
 	var plan: Array = d.plan
-	if not d.has("map"):
+	if d.has("base_map"):
+		# keep the concept's tiles (plates, belts, decks...), take the door from the plan
+		var m := []
+		for y in range(plan.size()):
+			var r := ""
+			var base: String = d.base_map[y]
+			for x in range(str(plan[y]).length()):
+				r += "D" if str(plan[y])[x] == "D" else base[x]
+			m.append(r)
+		d["map"] = m
+		d.erase("base_map")
+	elif not d.has("map"):
 		var m := []
 		for row in plan:
 			var r := ""
@@ -59,9 +81,10 @@ func _initialize() -> void:
 		starts[Vector2i(int(ins.at[0]), int(ins.at[1]))] = true
 	for y in range(plan.size()):
 		for x in range(str(plan[y]).length()):
-			if str(plan[y])[x] == "." and not starts.has(Vector2i(x, y)):
+			if str(plan[y])[x] == "." and str(d.map[y])[x] == "." and not starts.has(Vector2i(x, y)):
 				route.append(Vector2i(x, y))
 	var max_seals := int(d.get("seals_max", 0))
+	var min_seals := mini(int(d.get("seals_min", 0)), max_seals)
 	var fixed_pieces: Array = d.get("pieces", [])
 	var cells: Array[Vector2i] = []
 	var specials: Array = []
@@ -79,6 +102,9 @@ func _initialize() -> void:
 	var results := []
 	var seen := {}
 	for t in range(tries):
+		if Time.get_ticks_msec() - t_start > budget_ms:
+			print("  (time budget reached after %d tries)" % t)
+			break
 		var parts := _partition(cells, rng, min_size, max_size)
 		if parts.is_empty():
 			print("  (no partition)")
@@ -117,7 +143,8 @@ func _initialize() -> void:
 		var lv := d.duplicate(true)
 		lv.erase("plan")
 		lv.erase("seals_max")
-		var nseals := rng.randi_range(0, max_seals)
+		lv.erase("seals_min")
+		var nseals := rng.randi_range(min_seals, max_seals)
 		if nseals > 0:
 			var m: Array = lv.map.duplicate()
 			var pool := route.duplicate()
@@ -134,8 +161,11 @@ func _initialize() -> void:
 			print("plan itself does not win: ", sim.fail)
 			quit(1)
 			return
+		if int(lv.get("goals", {}).get("exact_turns", 0)) < 0:
+			lv.goals.exact_turns = sim.turn
+			L = Level.from_dict(lv)
 		var solver = Solver.new(L)
-		solver.node_limit = 400000
+		solver.node_limit = node_limit
 		var r: Dictionary = solver.solve()
 		if not r.complete:
 			print("  (incomplete search, %d nodes)" % r.nodes)

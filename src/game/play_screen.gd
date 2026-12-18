@@ -518,11 +518,12 @@ func _place_for(k: int, cell: Vector2i) -> Dictionary:
 	# choose the lowest layer that rests on the floor or on cargo
 	var layer := 0
 	var full := _full_place()
+	var stacking := bool(L.goals.get("stacking", false))
 	var shape: Array = L.shapes[i][posmod(rot, 4)]
 	for off in shape:
 		var c: Vector2i = at + off
 		if L.in_bounds(c):
-			layer = maxi(layer, board.surface_height(c, full))
+			layer = maxi(layer, board.surface_height(c, full) if stacking else L.fh(c))
 	if layer > 1:
 		layer = 1
 	return {"x": at.x, "y": at.y, "rot": rot, "layer": layer}

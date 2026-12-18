@@ -18,7 +18,12 @@ const Simulator = preload("res://src/sim/simulator.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
+	if not parsed is Dictionary:
+		printerr("cannot read concept file ", args[0])
+		quit(2)
+		return
+	var d: Dictionary = parsed
 	var samples := 3000
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -33,7 +38,7 @@ func _initialize() -> void:
 	for y in range(base.h):
 		for x in range(base.w):
 			var t: int = base.tile(Vector2i(x, y))
-			if t == Level.FLOOR:
+			if t == Level.FLOOR or t == Level.PLATE:
 				interior.append(Vector2i(x, y))
 	var starts := {}
 	for ins in base.inspectors:
@@ -47,22 +52,34 @@ func _initialize() -> void:
 			if t == Level.SEAL or t == Level.PLATE or t == Level.BELT or t == Level.SPIN_CW or t == Level.SPIN_CCW:
 				must_visit.append(Vector2i(x, y))
 	var need_hits := 0
+	var toggles := 0
 	for sp in specials:
-		if str(sp.get("kind", "")) in ["arrow", "parcel", "toggle", "clock"]:
+		if str(sp.get("kind", "")) in ["arrow", "parcel", "clock"]:
 			need_hits += 1
+		elif str(sp.get("kind", "")) == "toggle":
+			toggles += 1
+	if toggles > 0:
+		need_hits += 1   # one bump flips the whole group
 	var found := {}
+	var reject := {}
 	var results := []
 	var p_block := float(d.get("p_block", 0.3))
 	var stride: int = base.w * base.h
 	for s in range(samples):
 		var decided := {}   # Vector2i -> "" free | "x" crate | special index
 	
-		var sp_left := specials.duplicate(true)
+		var sp_left := []
+		var sp_late := []   # crystals: never on the route, placed afterwards
+		for sp in specials:
+			if str(sp.get("kind", "")) == "crystal":
+				sp_late.append(sp.duplicate(true))
+			else:
+				sp_left.append(sp.duplicate(true))
 		var sp_cells := {}
 		var lv: Dictionary
 		var sim
-		var door := Vector2i(-1, -1)
-		for guard in range(80):
+		var doors := {}   # inspector index -> door cell (each may find their own)
+		for guard in range(120):
 			var pieces := []
 			var o := RouteOracle.new()
 			o.empty.resize(stride * Level.MAX_LAYERS)
@@ -83,12 +100,18 @@ func _initialize() -> void:
 				elif v == "x":
 					pieces.append({"shape": [[0, 0]], "fixed": true, "at": [c.x, c.y]})
 			lv = d.duplicate(true)
+			var m: Array = lv.map.duplicate()
+			for k in doors:
+				var dc: Vector2i = doors[k]
+				var row: String = m[dc.y]
+				m[dc.y] = row.substr(0, dc.x) + "D" + row.substr(dc.x + 1)
+			lv["map"] = m
 			lv["pieces"] = pieces
 			var L = Level.from_dict(lv)
 			sim = Simulator.new(L, [], true, o)
-			door = Vector2i(-1, -1)
 			var cargo_bumps := 0
 			var special_hits := 0
+			var new_door := false
 			while not sim.done:
 				sim.step_turn()
 				if sim.aborted:
@@ -99,11 +122,14 @@ func _initialize() -> void:
 						cargo_bumps += 1
 					elif e.type in ["arrow", "toggle", "clock", "parcel"]:
 						special_hits += 1
-					elif e.type == "bump" and _edge(L, at) and door.x < 0 and cargo_bumps >= int(d.get("bumps_min", 1)) and special_hits >= need_hits and rng.randf() < 0.7:
-						door = at
-				if door.x >= 0:
+					elif e.type == "bump" and not new_door and _edge(L, at) and not doors.has(int(e.insp)) and cargo_bumps >= int(d.get("bumps_min", 1)) and special_hits >= need_hits and rng.randf() < 0.7:
+						doors[int(e.insp)] = at
+						new_door = true
+				if new_door:
 					break
-			if door.x >= 0 or not sim.aborted:
+			if new_door:
+				continue
+			if not sim.aborted:
 				break
 			# decide the cell the inspection asked about
 			var key: int = o.pending
@@ -117,7 +143,10 @@ func _initialize() -> void:
 					decided[c] = "x"
 			else:
 				decided[c] = ""
-		if door.x < 0 or sim.fail != "":
+		if sim == null or not sim.won or sim.aborted:
+			var why: String = "aborted" if sim != null and sim.aborted else (sim.fail.substr(sim.fail.find(":") + 1) if sim != null and sim.fail != "" else "no win")
+			why = why.substr(0, 60)
+			reject[why] = reject.get(why, 0) + 1
 			continue
 		var free := {}
 		for c in starts:
@@ -129,12 +158,27 @@ func _initialize() -> void:
 		for snap in sim.history:
 			for a in snap.insp:
 				visited[Vector2i(a.x, a.y)] = true
+			for e in snap.events:
+				if e.type in ["move", "climb"]:
+					visited[Vector2i(int(e.at[0]), int(e.at[1]))] = true
 		var ok := true
 		for c in free:
 			if not visited.has(c):
 				ok = false
 		if not ok or free.size() < int(fr[0]) or free.size() > int(fr[1]):
+			var why := "unvisited free cell" if not ok else "free=%d" % free.size()
+			reject[why] = reject.get(why, 0) + 1
 			continue
+		var spare: Array[Vector2i] = []
+		for c in interior:
+			if not decided.has(c) and not starts.has(c):
+				spare.append(c)
+		spare.shuffle()
+		for sp in sp_late:
+			if spare.is_empty():
+				break
+			sp["rot"] = 0
+			decided[spare.pop_back()] = sp
 		var sp_at := []
 		var sp_list := []
 		for c in decided:
@@ -148,34 +192,38 @@ func _initialize() -> void:
 			for e in snap.events:
 				if e.type == "bump" and e.has("piece"):
 					bumps += 1
-		var keyv := str(free.keys()) + str(door)
+		var keyv := str(free.keys()) + str(doors.values())
 		if found.has(keyv):
 			continue
 		found[keyv] = true
-		results.append({"free": free, "door": door, "bumps": bumps, "turn": sim.turn, "sp": sp_at, "spl": sp_list,
+		results.append({"free": free, "doors": doors.values(), "bumps": bumps, "turn": sim.turn, "sp": sp_at, "spl": sp_list,
 			"score": -absf(bumps - float(d.get("bumps_target", 3))) * 3 + sim.turn * 0.2 + free.size() * 0.5 + rng.randf()})
 	results.sort_custom(func(a, b): return a.score > b.score)
 	print("%d routes found" % results.size())
+	if results.is_empty():
+		print("rejections: ", reject)
 	for r in results.slice(0, int(d.get("show", 6))):
-		print("bumps=%d turn=%d free=%d score=%.1f door=%s" % [r.bumps, r.turn, r.free.size(), r.score, r.door])
+		print("bumps=%d turn=%d free=%d score=%.1f doors=%s" % [r.bumps, r.turn, r.free.size(), r.score, r.doors])
 		var rows := []
 		for y in range(base.h):
 			var row := ""
 			for x in range(base.w):
 				var c := Vector2i(x, y)
 				var t: int = base.tile(c)
-				if c == r.door:
+				if r.doors.has(c):
 					row += "D"
-				elif t != Level.FLOOR:
-					row += {Level.WALL: "#", Level.SEAL: "*", Level.BELT: "=", Level.PLATE: "p", Level.GATE: "G", Level.DECK: "=", Level.SPIN_CW: "@", Level.SPIN_CCW: "&", Level.PAD: "%", Level.DOOR: "D"}[t]
+				elif t != Level.FLOOR and t != Level.PLATE:
+					row += "#" if t == Level.WALL else str(d.map[y])[x]
 				elif r.free.has(c):
 					row += "."
 				elif r.sp.has(c):
 					var p: Dictionary = r.spl[r.sp.find(c)]
 					if p.kind == "arrow":
-						row += [">", "V", "<", "A"][posmod(int(p.get("dir", 0)) + int(p.rot), 4)]
+						row += ["m", "n", "o", "q"][posmod(int(p.get("dir", 0)) + int(p.rot), 4)]
+					elif p.kind == "toggle":
+						row += "u" if str(p.get("group", "a")) == "b" else "t"
 					else:
-						row += ("g" if p.kind == "phase" and int(p.get("phase", 0)) == 1 else {"parcel": "p", "crystal": "k", "clock": "c", "phase": "f", "toggle": "t", "wheel": "w"}.get(p.kind, "?"))
+						row += ("j" if p.kind == "phase" and int(p.get("phase", 0)) == 1 else {"parcel": "p", "crystal": "k", "clock": "z", "phase": "y", "wheel": "w"}.get(p.kind, "?"))
 				else:
 					row += "x"
 			rows.append(row)

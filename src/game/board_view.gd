@@ -93,8 +93,29 @@ func _tint(n: Node, color: Color, slot := "panel") -> void:
 
 
 func _override_all(n: Node, mat: Material) -> void:
+	# Per-surface overrides (not material_override): mixing the two on the
+	# Compatibility renderer logs "material is null" errors.
 	for mi in _meshes(n):
-		mi.material_override = mat
+		var mesh: Mesh = mi.mesh
+		if mesh == null:
+			continue
+		if mat == null:
+			if mi.has_meta("saved_mats"):
+				var saved: Array = mi.get_meta("saved_mats")
+				for s in range(mesh.get_surface_count()):
+					mi.set_surface_override_material(s, saved[s])
+				mi.material_override = mi.get_meta("saved_override")
+				mi.remove_meta("saved_mats")
+			continue
+		if not mi.has_meta("saved_mats"):
+			var saved := []
+			for s in range(mesh.get_surface_count()):
+				saved.append(mi.get_surface_override_material(s))
+			mi.set_meta("saved_mats", saved)
+			mi.set_meta("saved_override", mi.material_override)
+		mi.material_override = null
+		for s in range(mesh.get_surface_count()):
+			mi.set_surface_override_material(s, mat)
 
 
 func _shadows(n: Node, on: bool) -> void:
@@ -167,7 +188,7 @@ func _build_trailer() -> void:
 	var bm := BoxMesh.new()
 	bm.size = size
 	chassis.mesh = bm
-	chassis.material_override = _mat(Color("#cfc6b4"))
+	chassis.material_override = _mat(Color("#8a8478"))
 	chassis.position = mid
 	static_root.add_child(chassis)
 	var skirt := MeshInstance3D.new()
@@ -566,7 +587,7 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 	for c in seal_nodes:
 		var sn: Node3D = seal_nodes[c]
 		var on := stamped.has(c)
-		if sn.get_meta("stamped", null) != on:
+		if not sn.has_meta("stamped") or sn.get_meta("stamped") != on:
 			sn.set_meta("stamped", on)
 			_tint(sn, Style.GREEN if on else Color("#c7262b"), "seal_red")
 	# gates

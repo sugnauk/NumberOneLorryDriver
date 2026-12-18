@@ -67,6 +67,28 @@ var play_btn: Button
 var speed_btn: Button
 var hint_btn: Button
 var run_btn: Button
+var putback_btn: Button
+var unload_btn: Button
+var back_edit_btn: Button
+# layout pieces repositioned by _layout()
+var top_bar: HBoxContainer
+var top_box: VBoxContainer
+var goals_row: HBoxContainer
+var left_panel: PanelContainer
+var left_scroll: ScrollContainer
+var right_panel: PanelContainer
+var hold_scroll: ScrollContainer
+var bottom_box: VBoxContainer
+var zoom_btns: Array = []
+var compact := false
+var portrait := false
+# touch
+var touches := {}                   # index -> position
+var pinching := false
+var pinch_dist := 0.0
+var pinch_mid := Vector2.ZERO
+var touch_mode := false            # last pointer input came from a touchscreen
+var touch_cell := Vector2i(-1, -1)  # where a touch tap last previewed the piece
 
 
 func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
@@ -123,14 +145,23 @@ func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = Style.theme()
 	# --- top bar
+	top_box = VBoxContainer.new()
+	top_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_box.offset_left = 16
+	top_box.offset_right = -16
+	top_box.offset_top = 12
+	top_box.add_theme_constant_override("separation", 8)
+	top_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_box)
 	var top := HBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 16
-	top.offset_right = -16
-	top.offset_top = 12
+	top_bar = top
 	top.add_theme_constant_override("separation", 12)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top)
+	top_box.add_child(top)
+	goals_row = HBoxContainer.new()
+	goals_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	goals_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_box.add_child(goals_row)
 	top.add_child(Style.button("‹ Back", func(): _leave(), "Back to the depot (Esc)"))
 	var tbox := VBoxContainer.new()
 	tbox.add_theme_constant_override("separation", -4)
@@ -154,34 +185,36 @@ func _build_ui() -> void:
 	top.add_child(hint_btn)
 	top.add_child(Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)"))
 	top.add_child(Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)"))
-	top.add_child(Style.button("+", func(): rig.zoom_by(0.85), "Zoom in"))
-	top.add_child(Style.button("−", func(): rig.zoom_by(1.18), "Zoom out"))
+	zoom_btns = [Style.button("+", func(): rig.zoom_by(0.85), "Zoom in (or pinch)"),
+		Style.button("−", func(): rig.zoom_by(1.18), "Zoom out (or pinch)")]
+	for b in zoom_btns:
+		top.add_child(b)
 	# --- left: inspectors and programmes
-	var left := _panel(300)
-	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	left.position = Vector2(16, 92)
-	add_child(left)
+	left_panel = _panel(300)
+	add_child(left_panel)
+	left_scroll = ScrollContainer.new()
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_panel.add_child(left_scroll)
 	insp_panel = VBoxContainer.new()
 	insp_panel.add_theme_constant_override("separation", 10)
-	left.add_child(insp_panel)
+	insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.add_child(insp_panel)
 	_build_programs()
 	# --- right: the cargo hold
-	var right := _panel(292)
-	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right.offset_left = -16 - 292
-	right.offset_right = -16
-	right.offset_top = 92
-	add_child(right)
+	right_panel = _panel(292)
+	add_child(right_panel)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
-	right.add_child(rv)
+	right_panel.add_child(rv)
 	rv.add_child(Style.label("CARGO HOLD", 16, Style.MUTED, true, true))
+	hold_scroll = ScrollContainer.new()
+	hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rv.add_child(hold_scroll)
 	hold_grid = GridContainer.new()
 	hold_grid.columns = 3
 	hold_grid.add_theme_constant_override("h_separation", 8)
 	hold_grid.add_theme_constant_override("v_separation", 8)
-	rv.add_child(hold_grid)
+	hold_scroll.add_child(hold_grid)
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
 	info_label.fit_content = true
@@ -193,10 +226,8 @@ func _build_ui() -> void:
 	_build_hold()
 	# --- bottom: action bars
 	var bottom := VBoxContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_bottom = -14
+	bottom_box = bottom
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	bottom.add_theme_constant_override("separation", 6)
 	add_child(bottom)
@@ -214,8 +245,11 @@ func _build_ui() -> void:
 	edit_bar.add_theme_constant_override("separation", 8)
 	bars.add_child(edit_bar)
 	edit_bar.add_child(Style.button("Undo", func(): undo(), "Undo last change (Z)"))
-	edit_bar.add_child(Style.button("Unload all", func(): reset_all(), "Return every piece to the hold"))
+	unload_btn = Style.button("Unload all", func(): reset_all(), "Return every piece to the hold")
+	edit_bar.add_child(unload_btn)
 	edit_bar.add_child(Style.button("Rotate", func(): rotate_held(1), "Rotate the held piece (R, right-click)"))
+	putback_btn = Style.button("Put back", func(): return_to_hold(selected), "Return the held piece to the hold (Delete)")
+	edit_bar.add_child(putback_btn)
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
 	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
 	run_btn.add_theme_color_override("font_color", Style.BG)
@@ -236,7 +270,8 @@ func _build_ui() -> void:
 	play_bar.add_child(turn_label)
 	clock_label = Style.label("", 16, Style.MUTED)
 	play_bar.add_child(clock_label)
-	play_bar.add_child(Style.button("Back to loading", func(): _enter_edit(), "Return to editing (Esc)"))
+	back_edit_btn = Style.button("Back to loading", func(): _enter_edit(), "Return to editing (Esc)")
+	play_bar.add_child(back_edit_btn)
 	# --- speech bubble
 	bubble = _panel(380)
 	bubble.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -275,6 +310,128 @@ func _build_ui() -> void:
 	result_panel.visible = false
 	add_child(result_panel)
 	_refresh_goals(null)
+	if not get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
+
+
+## Place the panels for the current viewport: the desktop arrangement on wide
+## screens, a compact one on phones in landscape, and a stacked one in portrait
+## (programmes on top, hold along the bottom).
+func _layout() -> void:
+	if not is_inside_tree() or left_panel == null:
+		return
+	var vp := get_viewport_rect().size
+	portrait = vp.x < vp.y * 1.05
+	compact = portrait or vp.x < 1400 or vp.y < 760
+	var m := 10.0 if compact else 16.0
+	top_box.offset_left = m
+	top_box.offset_right = -m
+	top_box.offset_top = 8 if compact else 12
+	top_title.add_theme_font_size_override("font_size", 22 if compact else 30)
+	for b in zoom_btns:
+		b.visible = not compact
+	# goals share the top row on wide screens, get their own row otherwise
+	var want_parent: Control = goals_row if portrait else top_bar
+	if goals_box.get_parent() != want_parent:
+		goals_box.get_parent().remove_child(goals_box)
+		want_parent.add_child(goals_box)
+		if want_parent == top_bar:
+			top_bar.move_child(goals_box, 3)
+	goals_row.visible = portrait
+	run_btn.text = "  Inspect ▶  " if compact else "  Begin inspection  ▶"
+	back_edit_btn.text = "Edit" if compact else "Back to loading"
+	unload_btn.text = "Unload" if compact else "Unload all"
+	play_btn.custom_minimum_size.x = 76 if compact else 96
+	for bar in [edit_bar, play_bar]:
+		bar.add_theme_constant_override("separation", 4 if portrait else 8)
+	turn_label.custom_minimum_size.x = 80 if compact else 110
+	clock_label.visible = not portrait
+	var top_h := top_box.get_combined_minimum_size().y + top_box.offset_top + m
+	# bottom bar
+	var bmin := bottom_box.get_combined_minimum_size()
+	bottom_box.anchor_left = 0.5
+	bottom_box.anchor_right = 0.5
+	bottom_box.anchor_top = 1.0
+	bottom_box.anchor_bottom = 1.0
+	bottom_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom_box.offset_left = -bmin.x * 0.5
+	bottom_box.offset_right = bmin.x * 0.5
+	bottom_box.offset_bottom = -m
+	bottom_box.offset_top = -m - bmin.y
+	var bottom_h := bottom_box.get_combined_minimum_size().y + m
+	var card := 72 if compact else 84
+	for c in hold_cards:
+		c.custom_minimum_size = Vector2(card, card)
+	var card_step := card + 8
+	var free := Rect2()
+	var bubble_bottom := -bottom_h - 8
+	if portrait:
+		left_panel.custom_minimum_size.x = 0
+		left_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		left_panel.offset_left = m
+		left_panel.offset_right = -m
+		left_panel.offset_top = top_h
+		var prog_h := minf(insp_panel.get_combined_minimum_size().y, vp.y * 0.22)
+		left_scroll.custom_minimum_size = Vector2(0, prog_h)
+		left_panel.offset_bottom = top_h + prog_h + 16
+		right_panel.custom_minimum_size.x = 0
+		right_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		right_panel.offset_left = m
+		right_panel.offset_right = -m
+		hold_grid.columns = maxi(1, int((vp.x - 2 * m - 24) / card_step))
+		var rows := ceili(float(hold_cards.size()) / hold_grid.columns)
+		var hold_h := minf(rows, 2) * card_step
+		hold_scroll.custom_minimum_size = Vector2(0, hold_h)
+		info_label.custom_minimum_size = Vector2(0, 0)
+		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24
+		right_panel.offset_bottom = -bottom_h
+		right_panel.offset_top = -bottom_h - panel_h
+		free = Rect2(0, top_h + prog_h + 16, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 16))
+		bubble_bottom = -bottom_h - panel_h - 8
+	else:
+		var lw := 250.0 if compact else 300.0
+		var rw := 3 * card_step + 24.0
+		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		left_panel.custom_minimum_size.x = lw
+		left_panel.position = Vector2(m, top_h)
+		var avail := vp.y - top_h - bottom_h - 8
+		var prog_h := minf(insp_panel.get_combined_minimum_size().y, avail - 24)
+		left_scroll.custom_minimum_size = Vector2(lw - 24, prog_h)
+		left_panel.size = Vector2(lw, 0)
+		right_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		right_panel.custom_minimum_size.x = rw
+		right_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		right_panel.offset_left = -m - rw
+		right_panel.offset_right = -m
+		right_panel.offset_top = top_h
+		right_panel.offset_bottom = top_h
+		hold_grid.columns = 3
+		info_label.custom_minimum_size = Vector2(rw - 32, 60 if not compact else 40)
+		var rows := ceili(float(hold_cards.size()) / 3.0)
+		var hold_h := minf(rows * card_step, avail - 40 - info_label.custom_minimum_size.y - 30)
+		hold_scroll.custom_minimum_size = Vector2(0, maxf(hold_h, card_step))
+		if compact:
+			free = Rect2(lw + m, top_h, vp.x - lw - rw - 4 * m, vp.y - top_h - bottom_h)
+	bubble.offset_left = m
+	bubble.offset_bottom = bubble_bottom
+	bubble.offset_top = bubble_bottom - 90
+	bubble_label.custom_minimum_size.x = minf(340, vp.x - 2 * m - 40)
+	bubble.custom_minimum_size.x = bubble_label.custom_minimum_size.x + 40
+	result_body.custom_minimum_size.x = minf(480, vp.x - 80)
+	result_panel.custom_minimum_size.x = result_body.custom_minimum_size.x + 40
+	if free.size.x > 10 and free.size.y > 10:
+		rig.view_rect = Rect2(free.position / vp, free.size / vp)
+	else:
+		rig.view_rect = Rect2(0, 0, 1, 1)
+	var fr: Vector2 = rig.view_rect.size * vp
+	rig.base_size = _fit_size(fr.x / maxf(fr.y, 1.0))
+
+
+func _fit_size(aspect: float) -> float:
+	var diag := sqrt(float(L.w * L.w + L.h * L.h))
+	return maxf(diag * 0.78, (diag * 1.25) / maxf(aspect, 0.4)) + 1.0
 
 
 func _subtitle() -> String:
@@ -350,6 +507,8 @@ func _build_hold() -> void:
 
 
 func _refresh_hold() -> void:
+	if putback_btn:
+		putback_btn.disabled = selected < 0
 	for k in range(hold_cards.size()):
 		var card: Button = hold_cards[k]
 		var thumb = card.get_child(0)
@@ -496,6 +655,7 @@ func _enter_edit() -> void:
 	_refresh_program(null)
 	_sync_walls()
 	_msg("")
+	_layout.call_deferred()
 
 
 func _full_place() -> Array:
@@ -615,6 +775,9 @@ func _after_change() -> void:
 func select_piece(k: int) -> void:
 	if mode != "edit":
 		return
+	touch_cell = Vector2i(-1, -1)
+	if touch_mode:
+		hover = Vector2i(-1, -1)
 	if selected == k:
 		selected = -1
 	else:
@@ -728,6 +891,7 @@ func start_inspection() -> void:
 	mode = "play"
 	edit_bar.visible = false
 	play_bar.visible = true
+	_layout.call_deferred()
 	play_index = 0
 	play_t = 0.0
 	playing = true
@@ -919,8 +1083,17 @@ func _leave() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
+		if pinching:
+			return
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			touch_mode = false
+		elif event.button_mask == 0:
+			return
 		_on_motion(event.position)
 	elif event is InputEventMouseButton:
+		if pinching:
+			return
+		touch_mode = event.device == InputEvent.DEVICE_ID_EMULATION
 		_on_button(event)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_on_key(event)
@@ -928,7 +1101,51 @@ func _unhandled_input(event: InputEvent) -> void:
 		rig.zoom_by(1.0 / event.factor)
 
 
+## Two-finger gestures on touchscreens: pinch to zoom, drag to pan. A second
+## finger cancels whatever the first one started.
+func _touch(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		touch_mode = true
+		if event.pressed:
+			touches[event.index] = event.position
+		else:
+			touches.erase(event.index)
+		if touches.size() >= 2 and not pinching:
+			pinching = true
+			if dragging:
+				dragging = false
+				if drag_from_board:
+					selected = -1
+					_show_edit_board()
+					_refresh_hold()
+			var pts: Array = touches.values()
+			pinch_dist = (pts[0] as Vector2).distance_to(pts[1])
+			pinch_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
+		elif touches.is_empty():
+			pinching = false
+	elif event is InputEventScreenDrag:
+		if not touches.has(event.index):
+			return
+		touches[event.index] = event.position
+		if pinching and touches.size() >= 2:
+			var pts: Array = touches.values()
+			var a: Vector2 = pts[0]
+			var b: Vector2 = pts[1]
+			var d := a.distance_to(b)
+			var mid := (a + b) * 0.5
+			if pinch_dist > 1.0 and d > 1.0:
+				rig.zoom_by(pinch_dist / d)
+			rig.pan_pixels(mid - pinch_mid, get_viewport_rect().size.y)
+			pinch_dist = d
+			pinch_mid = mid
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_touch(event)
+		return
+	if pinching and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
 	# finish drags that started on a hold card even if released over the board
 	if dragging and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var c: Vector2i = board.pick(rig.cam, event.position, _full_place())
@@ -972,8 +1189,16 @@ func _on_button(e: InputEventMouseButton) -> void:
 		press_pos = e.position
 		press_cell = c
 		if selected >= 0:
-			if c.x >= 0:
-				try_place(c)
+			if c.x < 0:
+				return
+			if touch_mode and not _in_touch_ghost(c):
+				touch_cell = c
+				hover = c
+				_update_ghost()
+				_msg("Tap the outline again to load it here", Style.MUTED)
+				return
+			try_place(touch_cell if touch_mode else c)
+			touch_cell = Vector2i(-1, -1)
 			return
 		var k := piece_at_cell(c)
 		if k >= 0:
@@ -981,6 +1206,12 @@ func _on_button(e: InputEventMouseButton) -> void:
 			select_piece(k)
 			dragging = true
 			drag_from_board = true
+
+
+func _in_touch_ghost(c: Vector2i) -> bool:
+	if touch_cell.x < 0 or selected < 0:
+		return false
+	return L.cells_of(mov[selected], _place_for(selected, touch_cell)).has(c)
 
 
 func _on_key(e: InputEventKey) -> void:

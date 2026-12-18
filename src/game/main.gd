@@ -35,6 +35,7 @@ func _ready() -> void:
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	apply_ui_scale()
+	get_tree().root.size_changed.connect(apply_ui_scale)
 	var args := OS.get_cmdline_user_args()
 	if "--play" in args:
 		play_level(int(args[args.find("--play") + 1]))
@@ -96,6 +97,69 @@ func _automation(args: PackedStringArray) -> void:
 		get_tree().quit()
 
 
+## Touch controls: a tap previews the held piece, a second tap on the outline
+## loads it, and a two-finger spread zooms in.
+func _smoke_touch() -> bool:
+	play_level(0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var ps = screen
+	for k in range(ps.place.size()):
+		ps.place[k] = null
+	ps._show_edit_board()
+	ps.select_piece(0)
+	var target := Vector2i(-1, -1)
+	var at := Vector2.ZERO
+	for y in range(ps.L.h):
+		for x in range(ps.L.w):
+			var c := Vector2i(x, y)
+			if ps.can_place(0, ps._place_for(0, c)) != "":
+				continue
+			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c)))
+			if board.pick(rig.cam, p, ps._full_place()) == c:
+				target = c
+				at = p
+				break
+		if target.x >= 0:
+			break
+	var ok := target.x >= 0
+	var tap := func():
+		for pressed in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.device = InputEvent.DEVICE_ID_EMULATION
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = pressed
+			e.position = at
+			ps._input(e)
+			ps._unhandled_input(e)
+	if ok:
+		tap.call()
+		ok = ps.place[0] == null and ps.touch_cell == target
+		tap.call()
+		ok = ok and ps.place[0] != null
+	var z0: float = rig.zoom
+	var pts := [Vector2(500, 400), Vector2(600, 400)]
+	for k in range(2):
+		var t := InputEventScreenTouch.new()
+		t.index = k
+		t.pressed = true
+		t.position = pts[k]
+		ps._input(t)
+	var d := InputEventScreenDrag.new()
+	d.index = 1
+	d.position = Vector2(700, 400)
+	ps._input(d)
+	ok = ok and rig.zoom < z0 and ps.pinching
+	for k in range(2):
+		var t := InputEventScreenTouch.new()
+		t.index = k
+		t.pressed = false
+		ps._input(t)
+	ok = ok and not ps.pinching
+	print("SMOKE touch %s" % ("ok" if ok else "FAILED (cell %s)" % str(target)))
+	return ok
+
+
 func _smoke(args: PackedStringArray) -> void:
 	var stride := 1
 	var at := args.find("--smoke")
@@ -112,6 +176,8 @@ func _smoke(args: PackedStringArray) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		print("SMOKE screen ", screen_name, " ok")
+	if not await _smoke_touch():
+		bad += 1
 	var i := 0
 	while i < campaign.levels.size():
 		var lv: Dictionary = campaign.levels[i]
@@ -188,7 +254,25 @@ func sfx(name: String, pitch := 1.0, db := 0.0) -> void:
 
 
 func apply_ui_scale() -> void:
-	get_tree().root.content_scale_factor = clampf(float(save.setting("ui_scale", 1.0)), 0.8, 1.5)
+	var root := get_tree().root
+	root.content_scale_factor = clampf(float(save.setting("ui_scale", 1.0)), 0.8, 1.5)
+	# Small screens (phones) get a smaller design size so text stays legible;
+	# portrait screens get a portrait design size.
+	root.content_scale_size = design_size(Vector2(root.size), DisplayServer.screen_get_scale())
+
+
+## The design resolution for a window of `win` pixels at `dpr` pixels per CSS
+## pixel: 1600x900 on desktops, scaled down on phones so that one design pixel
+## is at least ~0.7 CSS pixels.
+static func design_size(win: Vector2, dpr: float) -> Vector2i:
+	if win.x < 2 or win.y < 2:
+		return Vector2i(1600, 900)
+	var css := win / maxf(dpr, 1.0)
+	if css.x >= css.y:
+		var h := clampf(css.y / 0.72, 560.0, 900.0)
+		return Vector2i(int(h * 16.0 / 9.0), int(h))
+	var w := clampf(css.x / 0.72, 480.0, 900.0)
+	return Vector2i(int(w), int(w * 16.0 / 9.0))
 
 
 func _set_screen(s: Control) -> void:
@@ -270,6 +354,7 @@ func _showcase() -> void:
 		for i in range(L.pieces.size()):
 			solid.append(true)
 		board.show_edit(full, solid)
+	rig.view_rect = Rect2(0, 0, 1, 1)
 	rig.frame(board.center(), L.w, L.h, 1.6)
 	rig.zoom = 0.9
 	rig.pan = Vector3(-1.5, 0, 1.5)

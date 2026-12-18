@@ -12,6 +12,9 @@ var pan := Vector3.ZERO
 var _yaw := deg_to_rad(45.0)
 var _pitch := deg_to_rad(-35.0)
 var _size := 10.0
+## Fraction of the viewport the board should fill, and where (0..1 rect).
+## Lets compact layouts frame the board in the space the panels leave free.
+var view_rect := Rect2(0, 0, 1, 1)
 
 signal view_changed
 
@@ -68,11 +71,30 @@ func _apply(k: float) -> void:
 	_yaw += wrapf(wy - _yaw, -PI, PI) * k
 	_pitch = lerpf(_pitch, want_pitch(), k)
 	_size = lerpf(_size, base_size * zoom, k)
-	cam.size = _size
+	cam.size = _size / maxf(view_rect.size.y, 0.2)
 	var dir := Vector3(sin(_yaw) * cos(_pitch), -sin(_pitch), cos(_yaw) * cos(_pitch))
 	var focus := target + pan
 	cam.position = focus + dir * 40.0
 	cam.look_at(focus, Vector3.UP if not top_down or absf(_pitch) < deg_to_rad(88.5) else Vector3(-sin(_yaw), 0, -cos(_yaw)))
+	# shift the camera so the focus sits in the middle of view_rect
+	var off := view_rect.get_center() - Vector2(0.5, 0.5)
+	if off != Vector2.ZERO:
+		var vp := cam.get_viewport().get_visible_rect().size if cam.is_inside_tree() else Vector2(16, 9)
+		var aspect := vp.x / maxf(vp.y, 1.0)
+		var b := cam.global_transform.basis
+		cam.position += -b.x * off.x * cam.size * aspect + b.y * off.y * cam.size
+
+
+## Pan by a screen-space drag of `delta` pixels in a viewport `vp_h` tall.
+func pan_pixels(delta: Vector2, vp_h: float) -> void:
+	if cam == null:
+		return
+	var wpp := cam.size / maxf(vp_h, 1.0)
+	var b := cam.global_transform.basis
+	pan += (-b.x * delta.x + b.y * delta.y) * wpp
+	var lim := base_size
+	if pan.length() > lim:
+		pan = pan.normalized() * lim
 
 
 ## Which board side faces the viewer (for lowering near walls): 0 E,1 S,2 W,3 N

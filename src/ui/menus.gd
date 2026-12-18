@@ -20,13 +20,17 @@ static func _center(child: Control) -> CenterContainer:
 
 class Title extends Control:
 	var main
+	var shade: ColorRect
+	var box: VBoxContainer
+	var big: Array = []
+	var wides: Array = []
 
 	func _init(m) -> void:
 		main = m
 		theme = Style.theme()
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var shade := ColorRect.new()
+		shade = ColorRect.new()
 		shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		shade.custom_minimum_size.x = 620
 		shade.offset_right = 620
@@ -34,6 +38,7 @@ class Title extends Control:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
 		var v := VBoxContainer.new()
+		box = v
 		v.add_theme_constant_override("separation", 14)
 		v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		v.offset_left = 70
@@ -44,8 +49,11 @@ class Title extends Control:
 		var t1 := Style.label("NUMBER ONE", 86, Style.INK, true, true)
 		t1.add_theme_constant_override("line_spacing", -20)
 		v.add_child(t1)
-		v.add_child(Style.label("LORRY DRIVER", 86, Style.AMBER, true, true))
+		var t2 := Style.label("LORRY DRIVER", 86, Style.AMBER, true, true)
+		v.add_child(t2)
+		big = [t1, t2]
 		var sub := Style.label("A packing puzzle about clockwork inspectors.\nLoad the trailer. The gaps you leave are their only route.", 19, Style.MUTED)
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(sub)
 		var gap := Control.new()
 		gap.custom_minimum_size.y = 18
@@ -53,6 +61,7 @@ class Title extends Control:
 		var next: Dictionary = main.next_level_index()
 		var cont := Style.button("  Continue: %s  ›" % next.title if next.index > 0 else "  Start the first shift  ›", func(): main.play_level(next.index))
 		cont.custom_minimum_size = Vector2(380, 56)
+		wides.append(cont)
 		cont.add_theme_font_size_override("font_size", 22)
 		v.add_child(cont)
 		v.add_child(_wide(Style.button("Choose a shipment", func(): main.show_select(-1))))
@@ -65,7 +74,26 @@ class Title extends Control:
 
 	func _wide(b: Button) -> Button:
 		b.custom_minimum_size = Vector2(380, 48)
+		wides.append(b)
 		return b
+
+	func _ready() -> void:
+		get_viewport().size_changed.connect(_fit)
+		_fit()
+
+	## Narrow (portrait) screens: full-width shade, smaller title.
+	func _fit() -> void:
+		var w := get_viewport_rect().size.x
+		var narrow := w < 760
+		var sw := w if narrow else 620.0
+		shade.custom_minimum_size.x = sw
+		shade.offset_right = sw
+		box.offset_left = 28 if narrow else 70
+		box.offset_right = (sw - 28) if narrow else 600
+		for t in big:
+			t.add_theme_font_size_override("font_size", 58 if narrow else 86)
+		for b in wides:
+			b.custom_minimum_size.x = minf(380, sw - 56)
 
 
 class Select extends Control:
@@ -74,6 +102,11 @@ class Select extends Control:
 	var levels_box: GridContainer
 	var chapter_title: Label
 	var chapter_blurb: Label
+	var root: BoxContainer
+	var left: VBoxContainer
+	var scroll: ScrollContainer
+	var chapter_buttons: Array = []
+	var narrow := false
 
 	func _init(m, ch: int) -> void:
 		main = m
@@ -83,7 +116,7 @@ class Select extends Control:
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		bg.color = Color(0.05, 0.07, 0.09, 0.8)
 		add_child(bg)
-		var root := HBoxContainer.new()
+		root = BoxContainer.new()
 		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		root.offset_left = 40
 		root.offset_top = 30
@@ -91,7 +124,7 @@ class Select extends Control:
 		root.offset_bottom = -30
 		root.add_theme_constant_override("separation", 28)
 		add_child(root)
-		var left := VBoxContainer.new()
+		left = VBoxContainer.new()
 		left.add_theme_constant_override("separation", 6)
 		left.custom_minimum_size.x = 380
 		root.add_child(left)
@@ -99,7 +132,7 @@ class Select extends Control:
 		head.add_child(Style.button("‹ Back", func(): main.show_title()))
 		left.add_child(head)
 		left.add_child(Style.label("SHIPPING SCHEDULE", 34, Style.INK, true, true))
-		var scroll := ScrollContainer.new()
+		scroll = ScrollContainer.new()
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		left.add_child(scroll)
@@ -119,14 +152,20 @@ class Select extends Control:
 			b.disabled = not open
 			b.custom_minimum_size = Vector2(360, 50)
 			var count := Style.label("%d/%d" % [done, ids.size()], 16, Style.GREEN if done == ids.size() else Style.MUTED, true)
-			count.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-			count.position = Vector2(300, 13)
+			count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(count)
 			list.add_child(b)
+			chapter_buttons.append(b)
+		var rscroll := ScrollContainer.new()
+		rscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		root.add_child(rscroll)
 		var right := VBoxContainer.new()
 		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		right.add_theme_constant_override("separation", 12)
-		root.add_child(right)
+		rscroll.add_child(right)
 		chapter_title = Style.label("", 44, Style.AMBER, true, true)
 		right.add_child(chapter_title)
 		chapter_blurb = Style.label("", 18, Style.MUTED)
@@ -140,6 +179,36 @@ class Select extends Control:
 		if ch < 0:
 			ch = main.chapter_of(main.next_level_index().index)
 		_show_chapter(ch)
+
+	func _ready() -> void:
+		get_viewport().size_changed.connect(_fit)
+		_fit()
+
+	## Portrait screens stack the chapter list above the shipments.
+	func _fit() -> void:
+		var vp := get_viewport_rect().size
+		narrow = vp.x < 1000
+		root.vertical = narrow
+		var mx := 16.0 if narrow else 40.0
+		root.offset_left = mx
+		root.offset_right = -mx
+		root.offset_top = 16 if narrow else 30
+		root.offset_bottom = -(16 if narrow else 30)
+		root.add_theme_constant_override("separation", 12 if narrow else 28)
+		left.custom_minimum_size.x = 0 if narrow else 380
+		scroll.custom_minimum_size.y = vp.y * 0.28 if narrow else 0
+		scroll.size_flags_vertical = Control.SIZE_FILL if narrow else Control.SIZE_EXPAND_FILL
+		for b in chapter_buttons:
+			b.custom_minimum_size.x = 0 if narrow else 360
+		chapter_title.add_theme_font_size_override("font_size", 30 if narrow else 44)
+		levels_box.columns = 2 if narrow else 3
+		_size_cards()
+
+	func _size_cards() -> void:
+		var vp := get_viewport_rect().size
+		var w := (vp.x - 32 - 12 - 12) / 2.0 if narrow else 250.0
+		for b in levels_box.get_children():
+			(b as Control).custom_minimum_size.x = w
 
 	func _show_chapter(ci: int) -> void:
 		chapter = ci
@@ -174,6 +243,8 @@ class Select extends Control:
 			v.add_child(Style.label(status, 14, Style.GREEN))
 			b.add_child(v)
 			levels_box.add_child(b)
+		if is_inside_tree():
+			_size_cards()
 
 
 class Settings extends Control:

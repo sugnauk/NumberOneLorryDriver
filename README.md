@@ -22,6 +22,10 @@ Windows.
   which turn, and can jump straight to that turn.
 * Camera: **V** rotates the view, **T** toggles the top-down view, **+/-**
   zoom. **H** shows a hint. Everything works with mouse, keyboard or touch.
+* On phones and tablets: tap a cargo card, tap the trailer to preview where it
+  goes, and tap the outline again to load it (or drag it straight on). The
+  Rotate and Put back buttons replace right click. Pinch to zoom and drag
+  with two fingers to pan. The layout rearranges itself for portrait screens.
 
 The full rules and the exact order a turn is resolved in are in
 [docs/RULES.md](docs/RULES.md).

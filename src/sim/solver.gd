@@ -9,8 +9,9 @@ extends RefCounted
 ##   (crate, east arrow, phase-0 crate...), or, for cargo with identity
 ##   (parcels, wheeled crates, delivery cargo) a concrete placement. The
 ##   simulation is replayed after each decision. Cells the inspection never
-##   looks at are never enumerated. At each finished inspection an exact-cover
-##   packing check confirms the real cargo can realise the chosen classes.
+##   looks at are never enumerated. At each winning inspection an exact-cover
+##   packing check confirms the real cargo can realise the chosen classes
+##   (failing inspections only get a capacity check: they feed statistics).
 ##
 ## * brute - enumerates every legal arrangement and simulates it. Used when
 ##   cargo moves during the inspection (conveyor belts) and as a cross-check
@@ -444,6 +445,13 @@ func _lazy_leaf(s) -> void:
 	for key in range(nkeys):
 		if occ[key] == 0 and empty[key] == 0:
 			avail += 1
+	if avail < remaining:
+		return
+	if not s.won:
+		# Failures only feed statistics (reasons, near misses, rarity), so they are
+		# counted after the cheap capacity check; only wins need the exact packing.
+		_record(s, [])
+		return
 	var placed := lazy_place.duplicate()
 	if _pack_span < 0:
 		_pack_span = 0

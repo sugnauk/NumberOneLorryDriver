@@ -177,8 +177,8 @@ func _build_world() -> void:
 func set_mood(night: bool) -> void:
 	env.background_color = Color("#0c1118") if night else Color("#20272e")
 	env.ambient_light_color = Color("#5d6f99") if night else Color("#9fb0c4")
-	env.ambient_light_energy = 0.4 if night else 0.55
-	sun.light_energy = 0.55 if night else 1.25
+	env.ambient_light_energy = 0.4 if night else 0.48
+	sun.light_energy = 0.55 if night else 1.0
 	sun.light_color = Color("#b9c9ff") if night else Color("#fff1dc")
 
 

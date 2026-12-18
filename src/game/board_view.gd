@@ -188,7 +188,7 @@ func _build_trailer() -> void:
 	var bm := BoxMesh.new()
 	bm.size = size
 	chassis.mesh = bm
-	chassis.material_override = _mat(Color("#8a8478"))
+	chassis.material_override = _mat(Color("#5f5b55"))
 	chassis.position = mid
 	static_root.add_child(chassis)
 	var skirt := MeshInstance3D.new()
@@ -429,10 +429,11 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 			if cellset.has(off + d) and piece.kind not in ["parcel", "crystal"]:
 				var strap := MeshInstance3D.new()
 				var bm := BoxMesh.new()
-				bm.size = Vector3(0.3 if d.x == 0 else 0.2, 0.64 * piece.height, 0.2 if d.x == 0 else 0.3)
+				# a solid bridge across the gap so the piece reads as one load
+				bm.size = Vector3(0.66 if d.x == 0 else 0.2, 0.7 * piece.height, 0.2 if d.x == 0 else 0.66)
 				strap.mesh = bm
-				strap.material_override = _mat(color.darkened(0.15))
-				var mid := Vector3(off.x + d.x * 0.5, 0.32 * piece.height, off.y + d.y * 0.5)
+				strap.material_override = _mat(color.darkened(0.08))
+				var mid := Vector3(off.x + d.x * 0.5, 0.36 * piece.height, off.y + d.y * 0.5)
 				strap.position = mid
 				body.add_child(strap)
 	var top := LAYER_H * int(piece.height) - 0.06

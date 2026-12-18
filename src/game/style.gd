@@ -163,7 +163,7 @@ static func button(text: String, cb: Callable, tooltip := "", min_w := 0) -> But
 	return b
 
 
-const CRATE_TINTS := [Color("#c9a26b"), Color("#b98552"), Color("#d8bf8c"), Color("#9c8a6a"), Color("#a7795a"), Color("#c3ad7d"), Color("#8f9a7a")]
+const CRATE_TINTS := [Color("#b5653f"), Color("#c9a24a"), Color("#6f8f5a"), Color("#5f7896"), Color("#a5523f"), Color("#8f7a4a"), Color("#4f8580"), Color("#8a5f74")]
 
 
 static func piece_color(piece: Dictionary, index := -1) -> Color:

@@ -34,6 +34,7 @@ func _ready() -> void:
 	add_child(ui)
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	apply_ui_scale()
 	var args := OS.get_cmdline_user_args()
 	if "--play" in args:
 		play_level(int(args[args.find("--play") + 1]))
@@ -184,6 +185,10 @@ func set_mood(night: bool) -> void:
 
 func sfx(name: String, pitch := 1.0, db := 0.0) -> void:
 	audio.play(name, pitch, db)
+
+
+func apply_ui_scale() -> void:
+	get_tree().root.content_scale_factor = clampf(float(save.setting("ui_scale", 1.0)), 0.8, 1.5)
 
 
 func _set_screen(s: Control) -> void:

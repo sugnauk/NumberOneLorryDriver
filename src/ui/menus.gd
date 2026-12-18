@@ -202,6 +202,22 @@ class Settings extends Control:
 		v.add_child(_toggle("trails", "Show inspector trails during playback"))
 		v.add_child(_toggle("reduce_motion", "Reduce motion (no bobbing, fewer particles)"))
 		v.add_child(_toggle("dev", "Developer mode (level workshop, all shipments unlocked)"))
+		var scale_btn := Style.button("", func(): pass)
+		var _label_scale := func():
+			scale_btn.text = "Interface size: %d%%" % int(round(float(main.save.setting("ui_scale", 1.0)) * 100))
+		_label_scale.call()
+		scale_btn.pressed.connect(func():
+			var cur := float(main.save.setting("ui_scale", 1.0))
+			var steps := [0.9, 1.0, 1.15, 1.3]
+			var at := 0
+			for i in range(steps.size()):
+				if absf(steps[i] - cur) < absf(steps[at] - cur):
+					at = i
+			var nxt: float = steps[(at + 1) % steps.size()]
+			main.save.set_setting("ui_scale", nxt)
+			main.apply_ui_scale()
+			_label_scale.call())
+		v.add_child(scale_btn)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.add_child(Style.button("Toggle fullscreen", func():

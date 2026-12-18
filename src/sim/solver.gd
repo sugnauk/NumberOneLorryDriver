@@ -47,6 +47,10 @@ var node_limit := 2000000
 var time_limit_ms := 0         # 0 = no limit; otherwise the search stops (incomplete) after this long
 var _deadline := 0
 var _pack_calls := 0
+var _pack_memo := {}           # failed packing states of the current leaf
+var _pack_span := -1           # widest key range of any candidate placement
+var _must_suffix := PackedInt32Array()  # number of must-cover keys at or after each key
+var _type_size: Array[int] = []
 var nodes := 0
 var leaves := 0
 var arrangements := 0
@@ -430,6 +434,25 @@ func _lazy_leaf(s) -> void:
 		if occ[key] == 0 and empty[key] == 0:
 			avail += 1
 	var placed := lazy_place.duplicate()
+	if _pack_span < 0:
+		_pack_span = 0
+		for per_piece in cands:
+			for cand in per_piece:
+				var lo := 1 << 30
+				var hi := -1
+				for key in cand.keys:
+					lo = mini(lo, key)
+					hi = maxi(hi, key)
+				_pack_span = maxi(_pack_span, hi - lo)
+	_pack_memo.clear()
+	_must_suffix.resize(nkeys + 1)
+	_must_suffix[nkeys] = 0
+	for key in range(nkeys - 1, -1, -1):
+		var m := 1 if (empty[key] == 0 and (virt[key] >= 0 or required[key] > 0)) else 0
+		_must_suffix[key] = _must_suffix[key + 1] + m
+	if _type_size.is_empty():
+		for t in range(type_rep.size()):
+			_type_size.append(cands[type_rep[t]][0].keys.size() if not cands[type_rep[t]].is_empty() else 0)
 	if avail < remaining or not _pack(0, avail - remaining, counts, placed):
 		return
 	_record(s, pack_sample)
@@ -461,6 +484,36 @@ func _pack(pos: int, slack: int, counts: Array, placed: Array) -> bool:
 		return true
 	if k >= nkeys:
 		return false
+	# Pieces are anchored at their smallest key, so everything before k is
+	# settled and nothing reaches beyond k + span: this window, the slack and
+	# the remaining piece counts fully determine whether a packing exists.
+	var sig := PackedByteArray()
+	sig.resize(_pack_span + 1)
+	for o in range(_pack_span + 1):
+		var key2 := k + o
+		if key2 < nkeys:
+			sig[o] = (1 if occ[key2] != 0 else 0) | (2 if empty[key2] != 0 else 0)
+	# cells that must be covered cannot outnumber the cargo still to place
+	var cells_left := 0
+	for t in range(counts.size()):
+		cells_left += counts[t] * _type_size[t]
+	var covered_must := 0
+	for o in range(_pack_span + 1):
+		var key3 := k + o
+		if key3 < nkeys and occ[key3] != 0 and (virt[key3] >= 0 or required[key3] > 0):
+			covered_must += 1
+	if _must_suffix[k] - covered_must > cells_left:
+		return false
+	var memo_key := "%d|%d|%s|%s" % [k, slack, str(counts), sig.hex_encode()]
+	if _pack_memo.has(memo_key):
+		return false
+	var found := _pack_branch(k, slack, counts, placed)
+	if not found and complete:
+		_pack_memo[memo_key] = true
+	return found
+
+
+func _pack_branch(k: int, slack: int, counts: Array, placed: Array) -> bool:
 	var must := virt[k] >= 0 or required[k] > 0
 	for t in range(counts.size()):
 		if counts[t] <= 0 or not by_first[t].has(k):

@@ -39,6 +39,7 @@ func _initialize() -> void:
 	var max_size := 4
 	var budget_ms := 1 << 40
 	var node_limit := 400000
+	var dump_path := ""
 	var t_start := Time.get_ticks_msec()
 	var i := 1
 	while i < args.size():
@@ -49,6 +50,7 @@ func _initialize() -> void:
 			"--max": max_size = int(args[i + 1])
 			"--budget": budget_ms = int(args[i + 1]) * 1000
 			"--nodes": node_limit = int(args[i + 1])
+			"--dump": dump_path = args[i + 1]
 		i += 2
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary:
@@ -110,6 +112,13 @@ func _initialize() -> void:
 		if parts.is_empty():
 			print("  (no partition)")
 			continue
+		# lots of tiny pieces make the packing check explode and the puzzle mushy
+		var tiny := 0
+		for part in parts:
+			if part.size() == 1:
+				tiny += 1
+		if tiny > 2:
+			continue
 		var pieces := fixed_pieces.duplicate(true)
 		var solution := []
 		for part in parts:
@@ -167,10 +176,14 @@ func _initialize() -> void:
 			L = Level.from_dict(lv)
 		var solver = Solver.new(L)
 		solver.node_limit = node_limit
-		solver.time_limit_ms = maxi(20000, mini(90000, budget_ms - (Time.get_ticks_msec() - t_start)))
+		solver.time_limit_ms = maxi(8000, mini(30000, budget_ms - (Time.get_ticks_msec() - t_start)))
 		var r: Dictionary = solver.solve()
 		if not r.complete:
 			print("  (incomplete search, %d nodes)" % r.nodes)
+			if dump_path != "":
+				var df := FileAccess.open(dump_path, FileAccess.WRITE)
+				df.store_string(JSON.stringify(lv))
+				df.close()
 			continue
 		var score := float(r.classes) * 100.0 + float(r.wins) + parts.size() * 0.5 + nseals * 1.5
 		results.append({"score": score, "r": r, "lv": lv, "n": parts.size()})

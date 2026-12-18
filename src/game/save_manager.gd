@@ -14,7 +14,7 @@ var data := {
 	"settings": {
 		"music": 0.55, "sfx": 0.8, "ambience": 0.6,
 		"speed": 1, "trails": true, "reduce_motion": false, "dev": false,
-		"high_contrast": false, "ui_scale": 1.0,
+		"ui_scale": 1.0,
 	},
 	"seen_intro": {},
 }

@@ -6,7 +6,10 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = subprocess.run(["godot", "--headless", "--path", root, "--script", "res://tools/annotate.gd", "--"] + sys.argv[1:],
                      capture_output=True, text=True).stdout
 found = {}
+exact = {}
 for line in out.splitlines():
+    if line.startswith("EXACT "):
+        exact[line.split()[1]] = int(line.split()[2])
     if line.startswith("ANNOTATE "):
         print(line[9:])
         parts = line.split()
@@ -18,6 +21,8 @@ for ch in index["chapters"]:
     data = json.load(open(path))
     for n, lv in enumerate(data["levels"], 1):
         key = "%d-%d" % (ch["number"], n)
+        if key in exact:
+            lv.setdefault("goals", {})["exact_turns"] = exact[key]
         if key in found:
             lv["par"], lv["max_classes"] = found[key]
     with open(path, "w") as fh:

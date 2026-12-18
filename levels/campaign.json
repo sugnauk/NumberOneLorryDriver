@@ -27,6 +27,62 @@
    "inspector": "veteran",
    "blurb": "Conveyor belts and turntables. The floor itself has opinions now.",
    "file": "ch04.json"
+  },
+  {
+   "number": 5,
+   "title": "Double Inspection",
+   "inspector": "rookie",
+   "blurb": "Two inspectors, two programmes, one trailer. They act in order: A, then B.",
+   "file": "ch05.json"
+  },
+  {
+   "number": 6,
+   "title": "Connected Freight",
+   "inspector": "manager",
+   "blurb": "Pressure plates open gates; toggle crates switch their whole colour group.",
+   "file": "ch06.json"
+  },
+  {
+   "number": 7,
+   "title": "Phase Shift",
+   "inspector": "algorithm",
+   "blurb": "Phase crates are solid on even clock ticks and ghostly on odd ones.",
+   "file": "ch07.json"
+  },
+  {
+   "number": 8,
+   "title": "Against the Clock",
+   "inspector": "perfectionist",
+   "blurb": "Clock crates stop time. Some shipments must finish on an exact turn.",
+   "file": "ch08.json"
+  },
+  {
+   "number": 9,
+   "title": "Stacked Cargo",
+   "inspector": "veteran",
+   "blurb": "Cargo can be stacked. Inspectors CLIMB one level, never two.",
+   "file": "ch09.json"
+  },
+  {
+   "number": 10,
+   "title": "Night Shift",
+   "inspector": "algorithm",
+   "blurb": "Inspectors on different rhythms, repeats and dashes, by lamplight.",
+   "file": "ch10.json"
+  },
+  {
+   "number": 11,
+   "title": "Everything at Once",
+   "inspector": "manager",
+   "blurb": "Every rule you have learned, in combination.",
+   "file": "ch11.json"
+  },
+  {
+   "number": 12,
+   "title": "Number One Lorry Driver",
+   "inspector": "chief",
+   "blurb": "The Chief Inspector. The final shipments.",
+   "file": "ch12.json"
   }
  ]
 }

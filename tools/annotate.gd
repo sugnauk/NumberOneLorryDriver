@@ -4,11 +4,14 @@ extends SceneTree
 ## solution needs (used for the optional Clockwork rating) and classes is the
 ## number of distinct solution classes. tools/annotate.py writes them into the
 ## chapter files (as "par" and "max_classes", which the tests then enforce).
+## An "exact_turns" goal of -1 is a placeholder meaning "the turn the
+## reference solution finishes on"; it is reported as "EXACT <id> <turn>".
 ##
 ##   godot --headless --path . --script res://tools/annotate.gd [-- 3-4 ...]
 
 const Level = preload("res://src/sim/level.gd")
 const Solver = preload("res://src/sim/solver.gd")
+const Simulator = preload("res://src/sim/simulator.gd")
 
 
 func _initialize() -> void:
@@ -22,6 +25,12 @@ func _initialize() -> void:
 			var id := "%d-%d" % [int(ch.number), n]
 			if not only.is_empty() and not only.has(id):
 				continue
+			if int(lv.get("goals", {}).get("exact_turns", 0)) < 0:
+				# placeholder: the goal is the turn the reference solution finishes on
+				var probe = Level.from_dict(lv)
+				var ref = Simulator.simulate(probe, lv.solution, false)
+				lv.goals.exact_turns = ref.turn
+				print("EXACT %s %d" % [id, ref.turn])
 			var solver = Solver.new(Level.from_dict(lv))
 			solver.node_limit = 3000000
 			var r: Dictionary = solver.solve()

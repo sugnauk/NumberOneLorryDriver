@@ -13,6 +13,20 @@
    "inspector": "jobsworth",
    "blurb": "Bigger, awkward loads and fragile Wobblium crystals. Rotation is your friend.",
    "file": "ch02.json"
+  },
+  {
+   "number": 3,
+   "title": "Change of Direction",
+   "inspector": "perfectionist",
+   "blurb": "Arrow crates turn whoever walks into them. Point the Perfectionist the right way.",
+   "file": "ch03.json"
+  },
+  {
+   "number": 4,
+   "title": "Moving Cargo",
+   "inspector": "veteran",
+   "blurb": "Conveyor belts and turntables. The floor itself has opinions now.",
+   "file": "ch04.json"
   }
  ]
 }

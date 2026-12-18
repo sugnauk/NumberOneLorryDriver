@@ -35,6 +35,7 @@ var has_spin := false
 var has_plates := false
 var has_layers := false
 var has_magnets := false
+var has_contraband := false
 var shift := 0                  # index of the inspection round (level "shifts")
 var crew: Array = []            # inspector definitions of the current shift
 var start_place: Array = []     # the player's arrangement, restored for each shift
@@ -63,6 +64,7 @@ func _init(level, placements: Array, record_history := true, lazy_oracle = null)
 	for i in range(place.size()):
 		start_place.append(place[i].duplicate() if place[i] != null else null)
 		has_magnets = has_magnets or (place[i] != null and L.pieces[i].kind == "magnet")
+		has_contraband = has_contraband or L.pieces[i].kind == "contraband"
 	crew = L.shifts[0]
 	_spawn_crew()
 	for y in range(L.h):
@@ -306,6 +308,8 @@ func is_dog(k: int) -> bool:
 ## Sniffer dogs smell contraband anywhere in the 3x3 square around them, at
 ## any height and straight through other cargo.
 func _sniff() -> void:
+	if not has_contraband:
+		return
 	for k in range(insp.size()):
 		var a: Dictionary = insp[k]
 		if a.gone or not is_dog(k) or done:
@@ -313,7 +317,10 @@ func _sniff() -> void:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var c := Vector2i(int(a.x) + dx, int(a.y) + dy)
-				for l in range(Level.MAX_LAYERS):
+				var t: int = L.tile(c)
+				if t == Level.WALL or t == Level.DOOR or t == Level.SEAL:
+					continue  # no cargo can be there (and the lazy solver must not be asked)
+				for l in range(Level.MAX_LAYERS if has_layers else 1):
 					var i := piece_at(c, l)
 					if aborted:
 						return

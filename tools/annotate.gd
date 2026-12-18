@@ -33,6 +33,7 @@ func _initialize() -> void:
 				print("EXACT %s %d" % [id, ref.turn])
 			var solver = Solver.new(Level.from_dict(lv))
 			solver.node_limit = 3000000
+			solver.time_limit_ms = 180000  # a level the solver cannot finish keeps no par
 			var r: Dictionary = solver.solve()
 			if not r.complete or r.wins == 0:
 				print("ANNOTATE %s - - (incomplete or unsolved, wins=%d)" % [id, r.wins])

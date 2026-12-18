@@ -165,23 +165,40 @@ func build(level) -> void:
 	add_child(hover_mesh)
 
 
+## Middle of the trailer's load space (doors excluded, so an exit on one
+## side does not pull the trailer off-centre).
 func center() -> Vector3:
-	return Vector3((L.w - 1) * 0.5, 0, (L.h - 1) * 0.5)
+	var b := inner_box()
+	return Vector3((b.position.x + b.end.x - 1) * 0.5, 0, (b.position.y + b.end.y - 1) * 0.5)
 
 
 func interior(c: Vector2i) -> bool:
 	return L.tile(c) != Level.WALL
 
 
-func _build_trailer() -> void:
-	# chassis under the floor covering the bounding box of the interior
+## Inside the load space proper: neither wall nor door.
+func inner(c: Vector2i) -> bool:
+	var t: int = L.tile(c)
+	return t != Level.WALL and t != Level.DOOR
+
+
+## Bounding box of the load space, in cells.
+func inner_box() -> Rect2i:
 	var minc := Vector2i(1 << 20, 1 << 20)
 	var maxc := Vector2i(-1, -1)
 	for y in range(L.h):
 		for x in range(L.w):
-			if interior(Vector2i(x, y)):
+			if inner(Vector2i(x, y)):
 				minc = Vector2i(mini(minc.x, x), mini(minc.y, y))
 				maxc = Vector2i(maxi(maxc.x, x), maxi(maxc.y, y))
+	return Rect2i(minc, maxc - minc + Vector2i(1, 1))
+
+
+func _build_trailer() -> void:
+	# chassis under the floor covering the bounding box of the load space
+	var box := inner_box()
+	var minc := box.position
+	var maxc := box.end - Vector2i(1, 1)
 	var size := Vector3(maxc.x - minc.x + 1.6, 0.5, maxc.y - minc.y + 1.6)
 	var mid := Vector3((minc.x + maxc.x) * 0.5, -0.33, (minc.y + maxc.y) * 0.5)
 	var chassis := MeshInstance3D.new()
@@ -217,11 +234,11 @@ func _build_trailer() -> void:
 	for y in range(-1, L.h + 1):
 		for x in range(-1, L.w + 1):
 			var c := Vector2i(x, y)
-			if interior(c):
+			if inner(c):
 				continue
 			var inner_n := 0
 			for d in range(4):
-				if interior(c + Level.DIRS[d]):
+				if inner(c + Level.DIRS[d]):
 					inner_n += 1
 			if inner_n == 0:
 				continue
@@ -245,7 +262,7 @@ func _build_trailer() -> void:
 				continue
 			for d in range(4):
 				var n: Vector2i = c + Level.DIRS[d]
-				if not interior(n) or L.tile(n) == Level.WALL:
+				if not inner(n):
 					continue
 				if L.tile(c) == Level.DOOR:
 					continue
@@ -322,7 +339,8 @@ func _build_tiles() -> void:
 					static_root.add_child(s)
 					spin_nodes[c] = s
 					continue
-			_floor(p)
+			if t != Level.DOOR:
+				_floor(p)
 			match t:
 				Level.SEAL:
 					var s := _model("seal_pad")
@@ -362,24 +380,48 @@ func _build_tiles() -> void:
 					lbl.outline_size = 0
 					static_root.add_child(lbl)
 				Level.DOOR:
-					var door := _model("door_frame")
-					door.position = p
-					# open toward the outside of the trailer
-					for d in range(4):
-						var n: Vector2i = c + Level.DIRS[d]
-						if interior(n) and L.tile(n) != Level.DOOR:
-							door.rotation.y = -float((d + 2) % 4) * PI / 2
-					static_root.add_child(door)
-					var sign := Label3D.new()
-					sign.text = "EXIT"
-					sign.font_size = 64
-					sign.pixel_size = 0.005
-					sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-					sign.position = p + Vector3(0, 1.55, 0)
-					sign.modulate = Style.GREEN
-					sign.outline_modulate = Color(0, 0, 0, 0.8)
-					sign.outline_size = 12
-					static_root.add_child(sign)
+					static_root.add_child(_exit_strip(c))
+
+
+## The exit: a flat green threshold set into the gap in the wall, level
+## with the floor, with EXIT painted on it and chevrons pointing out.
+func _exit_strip(c: Vector2i) -> Node3D:
+	var out_dir := 0
+	for d in range(4):
+		if inner(c - Level.DIRS[d]):
+			out_dir = d  # the load space lies behind; the exit points this way
+	var dv: Vector2i = Level.DIRS[out_dir]
+	var root := Node3D.new()
+	# sit on the wall line, between the last floor tile and the door tile
+	root.position = Vector3(c.x - dv.x * 0.5, 0.0, c.y - dv.y * 0.5)
+	root.rotation.y = -out_dir * PI / 2  # local +x now points out of the trailer
+	var strip := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.34, 0.05, 0.96)
+	strip.mesh = sm
+	strip.material_override = _mat(Style.GREEN.darkened(0.15))
+	strip.position = Vector3(0, -0.005, 0)
+	root.add_child(strip)
+	for side in [-1, 1]:
+		var edge := MeshInstance3D.new()
+		var em := BoxMesh.new()
+		em.size = Vector3(0.34, 0.052, 0.05)
+		edge.mesh = em
+		edge.material_override = _mat(Color("#e8e4da"))
+		edge.position = Vector3(0, -0.004, side * 0.47)
+		root.add_child(edge)
+	var lbl := Label3D.new()
+	lbl.text = "EXIT"
+	lbl.font_size = 80
+	lbl.pixel_size = 0.0032
+	lbl.outline_size = 0
+	lbl.modulate = Color("#f4f1e8")
+	# flat, reading along the strip; exits on the far sides are turned round
+	# so the word reads upright from the default camera
+	lbl.rotation = Vector3(-PI / 2, PI / 2 + (PI if out_dir >= 2 else 0.0), 0)
+	lbl.position = Vector3(0, 0.025, 0)
+	root.add_child(lbl)
+	return root
 
 
 ## A fictional electromagnet plate: a dark steel disc with a red rim.
@@ -640,7 +682,11 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 		n.visible = not gone
 		var pa := Vector3(ia.x, int(ia.h) * LAYER_H, ia.y)
 		var pb := Vector3(ib.x, int(ib.h) * LAYER_H, ib.y)
+		var leaving: bool = ib.gone and not ia.gone
+		if leaving:
+			pb = pa.lerp(pb, 0.5)  # stop on the threshold, not past the trailer edge
 		var pos := pa.lerp(pb, e)
+		n.scale = Vector3.ONE * (lerpf(1.0, 0.05, smoothstep(0.55, 1.0, t)) if leaving and not reduce_motion else 1.0)
 		if pa.distance_to(pb) > 0.01 and not reduce_motion:
 			pos.y += sin(e * PI) * 0.18
 		var ra := -int(ia.dir) * PI / 2

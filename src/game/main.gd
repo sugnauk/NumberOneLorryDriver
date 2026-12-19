@@ -137,6 +137,11 @@ func _smoke_touch() -> bool:
 		ok = ps.place[0] == null and ps.touch_cell == target
 		tap.call()
 		ok = ok and ps.place[0] != null
+		# hints must work around the player's own (possibly wrong) placement
+		var n := 0
+		while n < 20 and ps.reveal_piece():
+			n += 1
+		ok = ok and not ps.place.has(null) and ps._hint_target().is_empty()
 	var z0: float = rig.zoom
 	var pts := [Vector2(500, 400), Vector2(600, 400)]
 	for k in range(2):
@@ -183,9 +188,15 @@ func _smoke(args: PackedStringArray) -> void:
 		var lv: Dictionary = campaign.levels[i]
 		play_level(i)
 		await get_tree().process_frame
-		for k in range(lv.solution.size()):
-			screen.place[k] = lv.solution[k]
-			screen.hand_rot[k] = int(lv.solution[k].get("rot", 0))
+		# load the trailer purely by asking for hints, from empty
+		for k in range(screen.place.size()):
+			screen.place[k] = null
+		var reveals := 0
+		while reveals < 3 * lv.solution.size() and screen.reveal_piece():
+			reveals += 1
+		if screen.place.has(null):
+			print("SMOKE level %s hint loading incomplete" % lv.id)
+			bad += 1
 		screen._show_edit_board()
 		screen._refresh_hold()
 		screen.start_inspection()

@@ -21,7 +21,8 @@ Windows.
   go back to editing. A failure says exactly which rule was broken and on
   which turn, and can jump straight to that turn.
 * Camera: **V** rotates the view, **T** toggles the top-down view, **+/-**
-  zoom. **H** shows a hint. Everything works with mouse, keyboard or touch.
+  zoom. **H** (or the Hint button) shows a clue, and if you're
+  still stuck it can load one piece where it belongs; each press reveals one more. Everything works with mouse, keyboard or touch.
 * On phones and tablets: tap a cargo card, tap the trailer to preview where it
   goes, and tap the outline again to load it (or drag it straight on). The
   Rotate and Put back buttons replace right click. Pinch to zoom and drag

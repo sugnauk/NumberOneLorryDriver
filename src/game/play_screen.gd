@@ -66,6 +66,8 @@ var result_buttons: HBoxContainer
 var play_btn: Button
 var speed_btn: Button
 var hint_btn: Button
+var hints_used := 0
+var failed_runs := 0
 var run_btn: Button
 var putback_btn: Button
 var unload_btn: Button
@@ -181,7 +183,7 @@ func _build_ui() -> void:
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp2)
-	hint_btn = Style.button("?", func(): _show_hint(), "Hint and rules (H)")
+	hint_btn = Style.button("Hint", func(): _show_hint(), "Stuck? Get a clue, or have a piece put in place (H)")
 	top.add_child(hint_btn)
 	top.add_child(Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)"))
 	top.add_child(Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)"))
@@ -625,7 +627,107 @@ func _show_hint() -> void:
 		lines.append(hint)
 	lines.append("Bumping into anything solid wastes that instruction: the inspector stays put.")
 	lines.append("Programmes loop forever. Inspectors stop only when they walk out of an EXIT.")
-	_show_result("Clipboard notes", "\n\n".join(lines), [["Got it", func(): result_panel.visible = false]], Style.CYAN)
+	var buttons := [["Got it", func(): result_panel.visible = false]]
+	if mode == "edit" and _hint_target().size() > 0:
+		lines.append("Still stuck? I can load one piece where it belongs.")
+		buttons.push_front(["Show me a piece", func(): result_panel.visible = false; reveal_piece()])
+	elif mode == "edit" and _solution().size() > 0:
+		lines.append("Everything you have loaded matches a known answer. Try the inspection!")
+	_show_result("Clipboard notes", "\n\n".join(lines), buttons, Style.CYAN)
+
+
+func _solution() -> Array:
+	var sol = level_data.get("solution", [])
+	return sol if sol is Array and sol.size() == mov.size() else []
+
+
+func _matches(j: int, k: int, sol: Array) -> bool:
+	# piece j sits where the known answer puts piece k (identical pieces swap freely)
+	if place[j] == null:
+		return false
+	var a = L.pieces[mov[j]]
+	var b = L.pieces[mov[k]]
+	if a.kind != b.kind or L.shapes[mov[j]] != L.shapes[mov[k]]:
+		return false
+	if int(place[j].layer) != int(sol[k].get("layer", 0)):
+		return false
+	if a.kind != "crate" and posmod(int(place[j].rot), 4) != posmod(int(sol[k].get("rot", 0)), 4):
+		return false
+	var ca: Array = L.cells_of(mov[j], place[j])
+	var cb: Array = L.cells_of(mov[k], sol[k])
+	ca.sort()
+	cb.sort()
+	return ca == cb
+
+
+## The next spot from the known answer that the player hasn't filled yet:
+## [solution index, piece to use], lowest layer first. Empty when done.
+func _hint_target() -> Array:
+	var sol := _solution()
+	if sol.is_empty():
+		return []
+	var used := {}
+	var todo := []
+	for k in range(sol.size()):
+		var hit := -1
+		for j in range(place.size()):
+			if not used.has(j) and _matches(j, k, sol):
+				hit = j
+				break
+		if hit >= 0:
+			used[hit] = true
+		else:
+			todo.append(k)
+	if todo.is_empty():
+		return []
+	todo.sort_custom(func(x, y): return int(sol[x].get("layer", 0)) < int(sol[y].get("layer", 0)))
+	var k: int = todo[0]
+	# prefer an identical piece that is still in the hold, then any misplaced one
+	var pick := -1
+	for pass_i in range(2):
+		for j in range(place.size()):
+			if used.has(j) or (pass_i == 0 and place[j] != null):
+				continue
+			if L.pieces[mov[j]].kind == L.pieces[mov[k]].kind and L.shapes[mov[j]] == L.shapes[mov[k]]:
+				pick = j
+				break
+		if pick >= 0:
+			break
+	return [k, pick if pick >= 0 else k]
+
+
+## Load one piece where the known answer puts it, unloading anything in its way.
+func reveal_piece() -> bool:
+	if mode != "edit":
+		return false
+	var t := _hint_target()
+	if t.is_empty():
+		_msg("Nothing to show: everything loaded matches a known answer.", Style.CYAN)
+		return false
+	var sol := _solution()
+	var k: int = t[0]
+	var j: int = t[1]
+	var want: Dictionary = sol[k].duplicate()
+	var cells: Array = L.cells_of(mov[k], want)
+	_push_undo()
+	place[j] = null
+	for o in range(place.size()):
+		if place[o] == null or int(place[o].layer) != int(want.get("layer", 0)):
+			continue
+		for c in L.cells_of(mov[o], place[o]):
+			if cells.has(c):
+				place[o] = null
+				break
+	place[j] = want
+	hand_rot[j] = int(want.get("rot", 0))
+	selected = -1
+	hints_used += 1
+	edits += 1
+	main.sfx("place_wood")
+	_after_change()
+	var name: String = L.pieces[mov[j]].label if L.pieces[mov[j]].label != "" else Style.KIND_NAMES.get(L.pieces[mov[j]].kind, "Cargo")
+	_msg("Hint: %s (card %d) goes there." % [name, j + 1], Style.CYAN)
+	return true
 
 
 func _sync_walls() -> void:
@@ -1041,6 +1143,8 @@ func _finish() -> void:
 		var body := "Signed off in %d turns." % int(sim_result.turns)
 		if par > 0:
 			body += "  Fastest known: %d.%s" % [par, "  ⚙ Clockwork rating!" if clockwork else ""]
+		if hints_used > 0:
+			body += "\n%d %s used." % [hints_used, "hint" if hints_used == 1 else "hints"]
 		var outro := str(level_data.get("outro", ""))
 		if outro != "":
 			body += "\n\n“%s”" % outro
@@ -1053,6 +1157,9 @@ func _finish() -> void:
 		_show_result("SHIPMENT CLEARED", body, buttons, Style.GREEN)
 	else:
 		main.sfx("fail")
+		failed_runs += 1
+		if failed_runs >= 2 and hint_btn:
+			hint_btn.add_theme_stylebox_override("normal", Style.flat(Style.CYAN.darkened(0.45), 8, 2, Style.CYAN, 12))
 		var ft := int(sim_result.fail_turn)
 		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
 			[["Show turn %d" % ft, func(): seek(maxi(0, ft - 1)); result_panel.visible = false],

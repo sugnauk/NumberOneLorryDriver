@@ -45,15 +45,19 @@ var test_mode := false            # no animations, used by automated tests
 # UI nodes
 var top_title: Label
 var top_sub: Label
-var goals_box: HBoxContainer
+var goals_box: HFlowContainer
 var insp_panel: VBoxContainer
 var program_rows: Array = []      # per inspector: [InstrIcon]
 var shown_shift := 0                # shift whose programmes are on show
 var hold_grid: GridContainer
 var hold_cards: Array = []
 var info_label: RichTextLabel
-var edit_bar: HBoxContainer
-var play_bar: HBoxContainer
+var edit_bar: HFlowContainer
+var play_bar: HFlowContainer
+var back_btn: Button
+var topview_btn: Button
+var title_box: VBoxContainer
+var top_spacers: Array = []
 var turn_label: Label
 var clock_label: Label
 var message_label: Label
@@ -143,6 +147,7 @@ func _panel(min_w := 0) -> PanelContainer:
 func _build_ui() -> void:
 	for c in get_children():
 		c.queue_free()
+	top_spacers.clear()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = Style.theme()
@@ -164,7 +169,8 @@ func _build_ui() -> void:
 	goals_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	goals_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_box.add_child(goals_row)
-	top.add_child(Style.button("‹ Back", func(): _leave(), "Back to the depot (Esc)"))
+	back_btn = Style.button("‹ Back", func(): _leave(), "Back to the depot (Esc)")
+	top.add_child(back_btn)
 	var tbox := VBoxContainer.new()
 	tbox.add_theme_constant_override("separation", -4)
 	top_sub = Style.label(_subtitle(), 15, Style.AMBER, true, true)
@@ -172,20 +178,28 @@ func _build_ui() -> void:
 	tbox.add_child(top_sub)
 	tbox.add_child(top_title)
 	top.add_child(tbox)
+	title_box = tbox
+	top_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var sp := Control.new()
+	top_spacers.append(sp)
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp)
-	goals_box = HBoxContainer.new()
-	goals_box.add_theme_constant_override("separation", 8)
+	goals_box = HFlowContainer.new()
+	goals_box.alignment = FlowContainer.ALIGNMENT_CENTER
+	goals_box.add_theme_constant_override("h_separation", 8)
+	goals_box.add_theme_constant_override("v_separation", 6)
 	top.add_child(goals_box)
 	var sp2 := Control.new()
+	top_spacers.append(sp2)
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp2)
 	hint_btn = Style.button("Hint", func(): _show_hint(), "Stuck? Get a clue, or have a piece put in place (H)")
 	top.add_child(hint_btn)
-	top.add_child(Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)"))
+	topview_btn = Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)")
+	top.add_child(topview_btn)
 	top.add_child(Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)"))
 	zoom_btns = [Style.button("+", func(): rig.zoom_by(0.85), "Zoom in (or pinch)"),
 		Style.button("−", func(): rig.zoom_by(1.18), "Zoom out (or pinch)")]
@@ -243,8 +257,10 @@ func _build_ui() -> void:
 	var bars := HBoxContainer.new()
 	bars.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar_panel.add_child(bars)
-	edit_bar = HBoxContainer.new()
-	edit_bar.add_theme_constant_override("separation", 8)
+	edit_bar = HFlowContainer.new()
+	edit_bar.alignment = FlowContainer.ALIGNMENT_CENTER
+	edit_bar.add_theme_constant_override("h_separation", 8)
+	edit_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(edit_bar)
 	edit_bar.add_child(Style.button("Undo", func(): undo(), "Undo last change (Z)"))
 	unload_btn = Style.button("Unload all", func(): reset_all(), "Return every piece to the hold")
@@ -256,8 +272,10 @@ func _build_ui() -> void:
 	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
 	run_btn.add_theme_color_override("font_color", Style.BG)
 	edit_bar.add_child(run_btn)
-	play_bar = HBoxContainer.new()
-	play_bar.add_theme_constant_override("separation", 8)
+	play_bar = HFlowContainer.new()
+	play_bar.alignment = FlowContainer.ALIGNMENT_CENTER
+	play_bar.add_theme_constant_override("h_separation", 8)
+	play_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(play_bar)
 	play_bar.add_child(Style.button("⏮", func(): seek(0), "Restart playback (Home)"))
 	play_bar.add_child(Style.button("◀", func(): step_back(), "Step back one turn (←)"))
@@ -320,9 +338,22 @@ func _build_ui() -> void:
 ## Place the panels for the current viewport: the desktop arrangement on wide
 ## screens, a compact one on phones in landscape, and a stacked one in portrait
 ## (programmes on top, hold along the bottom).
+var _relayout_queued := false
+
 func _layout() -> void:
 	if not is_inside_tree() or left_panel == null:
 		return
+	_do_layout()
+	# flow containers settle their wrapped height a frame later; lay out again
+	if not _relayout_queued:
+		_relayout_queued = true
+		await get_tree().process_frame
+		_relayout_queued = false
+		if is_inside_tree():
+			_do_layout()
+
+
+func _do_layout() -> void:
 	var vp := get_viewport_rect().size
 	portrait = vp.x < vp.y * 1.05
 	compact = portrait or vp.x < 1400 or vp.y < 760
@@ -331,22 +362,36 @@ func _layout() -> void:
 	top_box.offset_right = -m
 	top_box.offset_top = 8 if compact else 12
 	top_title.add_theme_font_size_override("font_size", 22 if compact else 30)
+	back_btn.text = "‹" if portrait else "‹ Back"
+	back_btn.custom_minimum_size.x = 48 if portrait else 0
+	topview_btn.text = "Top" if compact else "Top view"
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+	title_box.size_flags_stretch_ratio = 6.0
+	top_bar.add_theme_constant_override("separation", 6 if portrait else 12)
+	for sp in top_spacers:
+		sp.visible = not compact
 	for b in zoom_btns:
 		b.visible = not compact
 	# goals share the top row on wide screens, get their own row otherwise
-	var want_parent: Control = goals_row if portrait else top_bar
+	var want_parent: Control = goals_row if compact else top_bar
 	if goals_box.get_parent() != want_parent:
 		goals_box.get_parent().remove_child(goals_box)
 		want_parent.add_child(goals_box)
 		if want_parent == top_bar:
 			top_bar.move_child(goals_box, 3)
-	goals_row.visible = portrait
+	goals_row.visible = compact
+	_fit_goals()
 	run_btn.text = "  Inspect ▶  " if compact else "  Begin inspection  ▶"
 	back_edit_btn.text = "Edit" if compact else "Back to loading"
 	unload_btn.text = "Unload" if compact else "Unload all"
 	play_btn.custom_minimum_size.x = 76 if compact else 96
+	# action bars wrap onto two rows when the screen is too narrow for one
+	var bar_max := vp.x - 2 * m - 28
 	for bar in [edit_bar, play_bar]:
-		bar.add_theme_constant_override("separation", 4 if portrait else 8)
+		bar.add_theme_constant_override("h_separation", 6 if portrait else 8)
+		bar.custom_minimum_size.x = minf(_one_line(bar, 6 if portrait else 8), bar_max)
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.custom_minimum_size.x = minf(560.0, bar_max)
 	turn_label.custom_minimum_size.x = 80 if compact else 110
 	clock_label.visible = not portrait
 	var top_h := top_box.get_combined_minimum_size().y + top_box.offset_top + m
@@ -363,7 +408,7 @@ func _layout() -> void:
 	bottom_box.offset_bottom = -m
 	bottom_box.offset_top = -m - bmin.y
 	var bottom_h := bottom_box.get_combined_minimum_size().y + m
-	var card := 72 if compact else 84
+	var card := 76 if portrait else (72 if compact else 84)
 	for c in hold_cards:
 		c.custom_minimum_size = Vector2(card, card)
 	var card_step := card + 8
@@ -375,16 +420,18 @@ func _layout() -> void:
 		left_panel.offset_left = m
 		left_panel.offset_right = -m
 		left_panel.offset_top = top_h
-		var prog_h := minf(insp_panel.get_combined_minimum_size().y, vp.y * 0.22)
+		var prog_h := minf(insp_panel.get_combined_minimum_size().y, vp.y * 0.2)
 		left_scroll.custom_minimum_size = Vector2(0, prog_h)
 		left_panel.offset_bottom = top_h + prog_h + 16
 		right_panel.custom_minimum_size.x = 0
 		right_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		right_panel.offset_left = m
 		right_panel.offset_right = -m
-		hold_grid.columns = maxi(1, int((vp.x - 2 * m - 24) / card_step))
-		var rows := ceili(float(hold_cards.size()) / hold_grid.columns)
-		var hold_h := minf(rows, 2) * card_step
+		# one swipeable row of cards
+		hold_grid.columns = maxi(1, hold_cards.size())
+		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var overflow := hold_cards.size() * card_step > vp.x - 2 * m - 24
+		var hold_h := card_step + (14 if overflow else 0)
 		hold_scroll.custom_minimum_size = Vector2(0, hold_h)
 		info_label.custom_minimum_size = Vector2(0, 0)
 		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24
@@ -394,7 +441,7 @@ func _layout() -> void:
 		bubble_bottom = -bottom_h - panel_h - 8
 	else:
 		var lw := 250.0 if compact else 300.0
-		var rw := 3 * card_step + 24.0
+		var rw := 3 * card_step + 44.0
 		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		left_panel.custom_minimum_size.x = lw
 		left_panel.position = Vector2(m, top_h)
@@ -410,6 +457,7 @@ func _layout() -> void:
 		right_panel.offset_top = top_h
 		right_panel.offset_bottom = top_h
 		hold_grid.columns = 3
+		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		info_label.custom_minimum_size = Vector2(rw - 32, 60 if not compact else 40)
 		var rows := ceili(float(hold_cards.size()) / 3.0)
 		var hold_h := minf(rows * card_step, avail - 40 - info_label.custom_minimum_size.y - 30)
@@ -429,6 +477,24 @@ func _layout() -> void:
 		rig.view_rect = Rect2(0, 0, 1, 1)
 	var fr: Vector2 = rig.view_rect.size * vp
 	rig.base_size = _fit_size(fr.x / maxf(fr.y, 1.0))
+
+
+func _fit_goals() -> void:
+	var w := _one_line(goals_box, 8)
+	if compact:
+		w = minf(w, get_viewport_rect().size.x - 20)
+	goals_box.custom_minimum_size.x = w
+
+
+## Width of a flow container's children laid out on one line.
+func _one_line(box: Container, sep: float) -> float:
+	var w := 0.0
+	var n := 0
+	for c in box.get_children():
+		if (c as Control).visible and not c.is_queued_for_deletion():
+			w += (c as Control).get_combined_minimum_size().x
+			n += 1
+	return w + maxf(0, n - 1) * sep
 
 
 func _fit_size(aspect: float) -> float:
@@ -471,7 +537,7 @@ func _build_programs(shift := 0) -> void:
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 4)
 		flow.add_theme_constant_override("v_separation", 4)
-		flow.custom_minimum_size.x = 270
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var row := []
 		for code in d.program:
 			var ic := W.InstrIcon.new(str(code))
@@ -587,6 +653,7 @@ func _refresh_goals(snap) -> void:
 		p.mouse_filter = Control.MOUSE_FILTER_PASS
 		p.add_child(Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true))
 		goals_box.add_child(p)
+	_fit_goals()
 
 
 func _refresh_program(snap) -> void:

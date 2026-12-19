@@ -52,6 +52,10 @@ func _ready() -> void:
 			screen.play = false
 			if "--step" in args:
 				screen._seek(int(args[args.find("--step") + 1]))
+	elif "--settings" in args:
+		show_settings()
+	elif "--credits" in args:
+		show_credits()
 	elif "--select" in args:
 		show_select(int(args[args.find("--select") + 1]))
 	else:
@@ -274,15 +278,18 @@ func apply_ui_scale() -> void:
 
 ## The design resolution for a window of `win` pixels at `dpr` pixels per CSS
 ## pixel: 1600x900 on desktops, scaled down on phones so that one design pixel
-## is at least ~0.7 CSS pixels.
+## is at least ~0.7 CSS pixels (a full CSS pixel on phones).
 static func design_size(win: Vector2, dpr: float) -> Vector2i:
 	if win.x < 2 or win.y < 2:
 		return Vector2i(1600, 900)
 	var css := win / maxf(dpr, 1.0)
+	# phones (short side under 600 CSS px) draw the UI at full size: one
+	# design pixel per CSS pixel, so buttons are real thumb-sized targets
+	var k := 1.0 if minf(css.x, css.y) < 600.0 else 0.72
 	if css.x >= css.y:
-		var h := clampf(css.y / 0.72, 560.0, 900.0)
+		var h := clampf(css.y / k, 360.0, 900.0)
 		return Vector2i(int(h * 16.0 / 9.0), int(h))
-	var w := clampf(css.x / 0.72, 480.0, 900.0)
+	var w := clampf(css.x / k, 340.0, 900.0)
 	return Vector2i(int(w), int(w * 16.0 / 9.0))
 
 

@@ -176,3 +176,33 @@ static func piece_color(piece: Dictionary, index := -1) -> Color:
 	if piece.kind == "toggle":
 		return GROUP_COLORS[int(piece.group) % GROUP_COLORS.size()]
 	return KIND_COLORS.get(piece.kind, KIND_COLORS.crate)
+
+
+## Centre `child` on screen, scrolling if it is taller than the screen.
+static func scroll_center(parent: Control, child: Control) -> void:
+	var sc := ScrollContainer.new()
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var c := CenterContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(c)
+	var pad := MarginContainer.new()
+	for side in ["top", "bottom", "left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 16)
+	c.add_child(pad)
+	pad.add_child(child)
+
+
+## Make every label under `n` wrap inside `w` pixels.
+static func wrap_labels(n: Node, w: float) -> void:
+	for c in n.get_children():
+		if c is Label:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = w
+		elif c is CheckButton:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = w
+		elif not (c is HBoxContainer):
+			wrap_labels(c, w)

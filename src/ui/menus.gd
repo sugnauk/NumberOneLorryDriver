@@ -201,12 +201,12 @@ class Select extends Control:
 		for b in chapter_buttons:
 			b.custom_minimum_size.x = 0 if narrow else 360
 		chapter_title.add_theme_font_size_override("font_size", 30 if narrow else 44)
-		levels_box.columns = 2 if narrow else 3
+		levels_box.columns = (1 if vp.x < 560 else 2) if narrow else 3
 		_size_cards()
 
 	func _size_cards() -> void:
 		var vp := get_viewport_rect().size
-		var w := (vp.x - 32 - 12 - 12) / 2.0 if narrow else 250.0
+		var w := (vp.x - 32 - 12 - 12) / float(levels_box.columns) if narrow else 250.0
 		for b in levels_box.get_children():
 			(b as Control).custom_minimum_size.x = w
 
@@ -249,6 +249,8 @@ class Select extends Control:
 
 class Settings extends Control:
 	var main
+	var box: VBoxContainer
+	var sliders: Array = []
 
 	func _init(m) -> void:
 		main = m
@@ -262,11 +264,9 @@ class Settings extends Control:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 14)
 		v.custom_minimum_size = Vector2(520, 0)
+		box = v
 		panel.add_child(v)
-		var c := CenterContainer.new()
-		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		c.add_child(panel)
-		add_child(c)
+		Style.scroll_center(self, panel)
 		v.add_child(Style.label("SETTINGS", 34, Style.INK, true, true))
 		for item in [["music", "Music"], ["sfx", "Effects"], ["ambience", "Ambience"]]:
 			v.add_child(_slider(item[0], item[1]))
@@ -289,8 +289,9 @@ class Settings extends Control:
 			main.apply_ui_scale()
 			_label_scale.call())
 		v.add_child(scale_btn)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 10)
+		row.add_theme_constant_override("v_separation", 10)
 		row.add_child(Style.button("Toggle fullscreen", func():
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)))
@@ -305,6 +306,13 @@ class Settings extends Control:
 		v.add_child(row)
 		v.add_child(Style.button("Done", func(): main.show_title()))
 
+	func _ready() -> void:
+		var w := minf(520.0, get_viewport_rect().size.x - 64)
+		box.custom_minimum_size.x = w
+		for s in sliders:
+			s.custom_minimum_size.x = w - 150
+		Style.wrap_labels(box, w)
+
 	func _slider(key: String, text: String) -> Control:
 		var h := HBoxContainer.new()
 		var l := Style.label(text, 18)
@@ -316,6 +324,7 @@ class Settings extends Control:
 		s.step = 0.05
 		s.value = float(main.save.setting(key, 0.7))
 		s.custom_minimum_size = Vector2(320, 32)
+		sliders.append(s)
 		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		s.value_changed.connect(func(v):
 			main.save.set_setting(key, v)
@@ -333,6 +342,13 @@ class Settings extends Control:
 
 
 class Credits extends Control:
+	var box: VBoxContainer
+
+	func _ready() -> void:
+		var vw := get_viewport_rect().size.x
+		if vw < 760:
+			Style.wrap_labels(box, vw - 64)
+
 	func _init(m) -> void:
 		theme = Style.theme()
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -342,10 +358,8 @@ class Credits extends Control:
 		add_child(bg)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 12)
-		var c := CenterContainer.new()
-		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		c.add_child(v)
-		add_child(c)
+		box = v
+		Style.scroll_center(self, v)
 		v.add_child(Style.label("NUMBER ONE LORRY DRIVER", 40, Style.AMBER, true, true))
 		for line in ["Design, code, models and sound generated for this project.",
 			"Models: procedural, built with Blender (tools/blender/build_assets.py).",

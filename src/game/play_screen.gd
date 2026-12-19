@@ -71,6 +71,7 @@ var play_btn: Button
 var speed_btn: Button
 var hint_btn: Button
 var hints_used := 0
+var hinted := {}                    # movable index -> placement a hint fixed in place
 var failed_runs := 0
 var run_btn: Button
 var putback_btn: Button
@@ -763,6 +764,31 @@ func _hint_target() -> Array:
 	return [k, pick if pick >= 0 else k]
 
 
+## Put every hinted piece back where its hint put it, unloading anything in
+## the way. Hints are for keeps: undo and Unload all leave them alone.
+func _apply_hints() -> void:
+	for j in hinted:
+		var want: Dictionary = hinted[j]
+		var cells: Array = L.cells_of(mov[j], want)
+		for o in range(place.size()):
+			if o == j or hinted.has(o) or place[o] == null or int(place[o].layer) != int(want.get("layer", 0)):
+				continue
+			for c in L.cells_of(mov[o], place[o]):
+				if cells.has(c):
+					place[o] = null
+					break
+		place[j] = want.duplicate()
+		hand_rot[j] = int(want.get("rot", 0))
+
+
+func _locked(k: int) -> bool:
+	if k >= 0 and hinted.has(k):
+		_msg("That piece was placed by a hint, so it stays put.", Style.CYAN)
+		main.sfx("bump", 1.4, -8)
+		return true
+	return false
+
+
 ## Load one piece where the known answer puts it, unloading anything in its way.
 func reveal_piece() -> bool:
 	if mode != "edit":
@@ -775,18 +801,8 @@ func reveal_piece() -> bool:
 	var k: int = t[0]
 	var j: int = t[1]
 	var want: Dictionary = sol[k].duplicate()
-	var cells: Array = L.cells_of(mov[k], want)
-	_push_undo()
-	place[j] = null
-	for o in range(place.size()):
-		if place[o] == null or int(place[o].layer) != int(want.get("layer", 0)):
-			continue
-		for c in L.cells_of(mov[o], place[o]):
-			if cells.has(c):
-				place[o] = null
-				break
-	place[j] = want
-	hand_rot[j] = int(want.get("rot", 0))
+	hinted[j] = want
+	_apply_hints()
 	selected = -1
 	hints_used += 1
 	edits += 1
@@ -918,6 +934,7 @@ func undo() -> void:
 	var u: Dictionary = undo_stack.pop_back()
 	place = u.place
 	hand_rot = u.rot
+	_apply_hints()
 	selected = -1
 	main.sfx("pickup")
 	_after_change()
@@ -928,7 +945,8 @@ func reset_all() -> void:
 		return
 	_push_undo()
 	for k in range(place.size()):
-		place[k] = null
+		if not hinted.has(k):
+			place[k] = null
 	selected = -1
 	main.sfx("pickup")
 	_after_change()
@@ -942,7 +960,7 @@ func _after_change() -> void:
 
 
 func select_piece(k: int) -> void:
-	if mode != "edit":
+	if mode != "edit" or _locked(k):
 		return
 	touch_cell = Vector2i(-1, -1)
 	if touch_mode:
@@ -1008,6 +1026,8 @@ func piece_at_cell(c: Vector2i) -> int:
 
 
 func return_to_hold(k: int) -> void:
+	if _locked(k):
+		return
 	if k < 0 or place[k] == null:
 		if k == selected:
 			selected = -1
@@ -1026,6 +1046,8 @@ func _on_card_down(k: int) -> void:
 		return
 	if selected != k:
 		select_piece(k)
+		if selected != k:
+			return
 	else:
 		select_piece(k)  # toggles off
 		return
@@ -1225,7 +1247,7 @@ func _finish() -> void:
 	else:
 		main.sfx("fail")
 		failed_runs += 1
-		if failed_runs >= 2 and hint_btn:
+		if failed_runs >= 4 and hint_btn:
 			hint_btn.add_theme_stylebox_override("normal", Style.flat(Style.CYAN.darkened(0.45), 8, 2, Style.CYAN, 12))
 		var ft := int(sim_result.fail_turn)
 		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
@@ -1378,6 +1400,8 @@ func _on_button(e: InputEventMouseButton) -> void:
 		if k >= 0:
 			# pick up a loaded piece; dragging it moves it
 			select_piece(k)
+			if selected != k:
+				return
 			dragging = true
 			drag_from_board = true
 

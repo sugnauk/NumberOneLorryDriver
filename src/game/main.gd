@@ -146,6 +146,15 @@ func _smoke_touch() -> bool:
 		while n < 20 and ps.reveal_piece():
 			n += 1
 		ok = ok and not ps.place.has(null) and ps._hint_target().is_empty()
+		# hinted pieces survive Unload all, undo, and attempts to pick them up
+		ps.reset_all()
+		ps.undo()
+		ps.undo()
+		for j in ps.hinted:
+			ps.return_to_hold(j)
+			ps.select_piece(j)
+			ok = ok and ps.place[j] != null and ps.selected != j
+		ok = ok and not ps.hinted.is_empty()
 	var z0: float = rig.zoom
 	var pts := [Vector2(500, 400), Vector2(600, 400)]
 	for k in range(2):

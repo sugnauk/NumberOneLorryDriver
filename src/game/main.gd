@@ -139,6 +139,10 @@ func _smoke_touch() -> bool:
 	if ok:
 		tap.call()
 		ok = ps.place[0] == null and ps.touch_cell == target
+		ps._update_piece_bar()
+		var vr := Rect2(Vector2.ZERO, ps.get_viewport_rect().size)
+		ok = ok and ps.piece_bar.visible and vr.encloses(ps.piece_bar.get_rect())
+		print("SMOKE touch bar at %s" % str(ps.piece_bar.get_rect()))
 		tap.call()
 		ok = ok and ps.place[0] != null
 		# hints must work around the player's own (possibly wrong) placement

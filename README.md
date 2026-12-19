@@ -15,6 +15,7 @@ Windows.
 * Pick cargo from the hold (click, or number keys), rotate it (**R**, right
   click on the board, or the Rotate button), and click or drag it onto the
   trailer. Right click or **Delete** returns a piece to the hold; **Z** undoes.
+  Rotate and Put back buttons also sit right under the crates in the hold.
 * Read the inspector's programme on the left. Press **Space** (Begin
   inspection) to run it.
 * During playback: pause, step forwards and back, change speed, restart, or
@@ -25,8 +26,8 @@ Windows.
   still stuck it can load one piece where it belongs; each press reveals one more.
   Hinted pieces are locked in: undo and Unload all leave them be. Everything works with mouse, keyboard or touch.
 * On phones and tablets: tap a cargo card, tap the trailer to preview where it
-  goes, and tap the outline again to load it (or drag it straight on). The
-  Rotate and Put back buttons replace right click. Pinch to zoom and drag
+  goes, and tap the outline again to load it (or drag it straight on). A
+  small toolbar beside the outline rotates, loads or puts the piece back. Pinch to zoom and drag
   with two fingers to pan. The layout rearranges itself for portrait screens.
 
 The full rules and the exact order a turn is resolved in are in

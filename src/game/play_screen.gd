@@ -75,6 +75,9 @@ var hinted := {}                    # movable index -> placement a hint fixed in
 var failed_runs := 0
 var run_btn: Button
 var putback_btn: Button
+var rotate_btn: Button
+var hold_tools: HBoxContainer
+var piece_bar: PanelContainer       # floating tools beside a piece being placed by touch
 var unload_btn: Button
 var back_edit_btn: Button
 # layout pieces repositioned by _layout()
@@ -232,6 +235,16 @@ func _build_ui() -> void:
 	hold_grid.add_theme_constant_override("h_separation", 8)
 	hold_grid.add_theme_constant_override("v_separation", 8)
 	hold_scroll.add_child(hold_grid)
+	# piece tools sit right under the crates, not across the screen
+	hold_tools = HBoxContainer.new()
+	hold_tools.add_theme_constant_override("separation", 8)
+	rotate_btn = Style.button("Rotate ⟳", func(): rotate_held(1), "Rotate the held piece (R or right-click on the trailer)")
+	rotate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hold_tools.add_child(rotate_btn)
+	putback_btn = Style.button("Put back", func(): return_to_hold(selected), "Return the held piece to the hold (Delete)")
+	putback_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hold_tools.add_child(putback_btn)
+	rv.add_child(hold_tools)
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
 	info_label.fit_content = true
@@ -266,9 +279,6 @@ func _build_ui() -> void:
 	edit_bar.add_child(Style.button("Undo", func(): undo(), "Undo last change (Z)"))
 	unload_btn = Style.button("Unload all", func(): reset_all(), "Return every piece to the hold")
 	edit_bar.add_child(unload_btn)
-	edit_bar.add_child(Style.button("Rotate", func(): rotate_held(1), "Rotate the held piece (R, right-click)"))
-	putback_btn = Style.button("Put back", func(): return_to_hold(selected), "Return the held piece to the hold (Delete)")
-	edit_bar.add_child(putback_btn)
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
 	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
 	run_btn.add_theme_color_override("font_color", Style.BG)
@@ -330,6 +340,19 @@ func _build_ui() -> void:
 	rvb.add_child(result_buttons)
 	result_panel.visible = false
 	add_child(result_panel)
+	piece_bar = PanelContainer.new()
+	piece_bar.add_theme_stylebox_override("panel", Style.flat(Color(Style.PANEL, 0.95), 12, 1, Style.AMBER, 6))
+	var pb := HBoxContainer.new()
+	pb.add_theme_constant_override("separation", 6)
+	piece_bar.add_child(pb)
+	pb.add_child(Style.button("⟳", func(): rotate_held(1), "Rotate", 52))
+	var load_btn := Style.button("Load ✓", func(): _touch_load(), "Load it here")
+	load_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 12))
+	load_btn.add_theme_color_override("font_color", Style.BG)
+	pb.add_child(load_btn)
+	pb.add_child(Style.button("✕", func(): return_to_hold(selected), "Put back", 52))
+	piece_bar.visible = false
+	add_child(piece_bar)
 	_refresh_goals(null)
 	if not get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.connect(_layout)
@@ -435,7 +458,7 @@ func _do_layout() -> void:
 		var hold_h := card_step + (14 if overflow else 0)
 		hold_scroll.custom_minimum_size = Vector2(0, hold_h)
 		info_label.custom_minimum_size = Vector2(0, 0)
-		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24
+		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24 + 52
 		right_panel.offset_bottom = -bottom_h
 		right_panel.offset_top = -bottom_h - panel_h
 		free = Rect2(0, top_h + prog_h + 16, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 16))
@@ -461,7 +484,7 @@ func _do_layout() -> void:
 		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		info_label.custom_minimum_size = Vector2(rw - 32, 60 if not compact else 40)
 		var rows := ceili(float(hold_cards.size()) / 3.0)
-		var hold_h := minf(rows * card_step, avail - 40 - info_label.custom_minimum_size.y - 30)
+		var hold_h := minf(rows * card_step, avail - 40 - info_label.custom_minimum_size.y - 30 - 52)
 		hold_scroll.custom_minimum_size = Vector2(0, maxf(hold_h, card_step))
 		if compact:
 			free = Rect2(lw + m, top_h, vp.x - lw - rw - 4 * m, vp.y - top_h - bottom_h)
@@ -578,6 +601,7 @@ func _build_hold() -> void:
 func _refresh_hold() -> void:
 	if putback_btn:
 		putback_btn.disabled = selected < 0
+		rotate_btn.disabled = selected < 0
 	for k in range(hold_cards.size()):
 		var card: Button = hold_cards[k]
 		var thumb = card.get_child(0)
@@ -592,8 +616,9 @@ func _refresh_hold() -> void:
 			waiting += 1
 	if selected >= 0:
 		var piece: Dictionary = L.pieces[mov[selected]]
-		info_label.text = "[b][color=#eef1ea]%s[/color][/b]\n%s\n[color=#6f7c86]R rotate · click to place · Esc put down[/color]" % [
-			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, "")]
+		info_label.text = "[b][color=#eef1ea]%s[/color][/b]\n%s\n[color=#6f7c86]%s[/color]" % [
+			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, ""),
+			"Tap the trailer, then tap the outline to load" if touch_mode else "Right-click or R rotates where you're pointing · Esc puts it back"]
 	elif waiting > 0:
 		info_label.text = "%d piece%s still on the dock. Pick one up, then click a floor tile.\n[color=#6f7c86]Every piece must be loaded.[/color]" % [waiting, "" if waiting == 1 else "s"]
 	else:
@@ -1157,7 +1182,38 @@ func _sound_for(snap: Dictionary) -> void:
 			main.sfx(name, randf_range(0.95, 1.05))
 
 
+func _touch_load() -> void:
+	if touch_cell.x >= 0 and try_place(touch_cell):
+		touch_cell = Vector2i(-1, -1)
+
+
+## Keep the touch tool bar just above the piece outline being positioned.
+func _update_piece_bar() -> void:
+	if piece_bar == null:
+		return
+	var show := mode == "edit" and touch_mode and selected >= 0 and touch_cell.x >= 0 and not result_panel.visible
+	if show:
+		var cells: Array = L.cells_of(mov[selected], _place_for(selected, touch_cell))
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for c in cells:
+			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c)))
+			lo = lo.min(p)
+			hi = hi.max(p)
+		var sz := piece_bar.get_combined_minimum_size()
+		var vp := get_viewport_rect().size
+		var at := Vector2((lo.x + hi.x) * 0.5 - sz.x * 0.5, lo.y - sz.y - 34)
+		if at.y < 8:
+			at.y = hi.y + 34       # no room above: go below the piece
+		at.x = clampf(at.x, 8, vp.x - sz.x - 8)
+		at.y = clampf(at.y, 8, vp.y - sz.y - 8)
+		piece_bar.position = at
+		piece_bar.size = sz
+	piece_bar.visible = show
+
+
 func _process(delta: float) -> void:
+	_update_piece_bar()
 	if mode != "play" or history.is_empty():
 		return
 	if playing:

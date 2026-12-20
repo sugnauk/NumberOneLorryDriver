@@ -49,6 +49,7 @@ var dock_rects := {}             # piece index -> Rect2 (x, z) around its pallet
 var dock_cells := {}             # piece index -> [Vector2] cell centres of its pallet
 var dock_end := 0.0              # far edge (z) of the dock rows
 var dock_wide := 0.0
+var bay_rect := Rect2()           # painted cargo bay on the near apron (x, z)
 var held_piece := -1             # picked up off the trailer: hidden while held
 var lifted_piece := -1           # picked up off the dock: raised on its pallet
 var lifted_rot := 0              # ...and turned the way it will go in
@@ -240,6 +241,15 @@ func view_center() -> Vector3:
 	return c
 
 
+## What the camera should keep in shot: the cab, the trailer and the cargo dock.
+func fit_box() -> AABB:
+	var x0 := -4.2
+	var x1 := maxf(float(L.w), dock_wide) - 0.2
+	var z0 := -0.9
+	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
+	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
+
+
 func view_size() -> Vector2i:
 	if dock_end <= 0.0:
 		return Vector2i(L.w, L.h)
@@ -364,60 +374,144 @@ func lorry_color() -> Color:
 
 
 func _build_depot() -> void:
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(80, 80)
-	ground.mesh = pm
+	# A haulage yard. The lorry pulls along a kerbed road lane (x); the cargo
+	# waits on a concrete apron on the near side; behind the far kerb a second
+	# apron runs up to the warehouse's loading doors. Sodium lamps light it.
 	var wet := raining()
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color("#2b2e31") if not night else Color("#15181c")
-	gm.roughness = 0.45 if wet else 0.9
-	gm.metallic = 0.15 if wet else 0.0
-	ground.material_override = gm
-	ground.position = Vector3(L.w * 0.5, -1.36, L.h * 0.5)
-	static_root.add_child(ground)
-	# the depot: brick warehouse with numbered bays behind, tea hut off to the right
+	var y0 := -1.36
+	var mid_z := float(L.h) * 0.5 - 0.5
+	var lane0 := -1.25                         # far kerb face
+	var lane1 := float(L.h) + 0.25              # near kerb face
+	var near_end := maxf(dock_end, float(L.h) + 3.0) + 4.5
+	var asphalt := Color("#2a2928") if not night else Color("#161617")
+	var road_col := Color("#1f1f20") if not night else Color("#121213")
+	var concrete := Color("#6f6a62") if not night else Color("#3e3b37")
+	var kerb_col := Color("#a49c8f") if not night else Color("#5e5a53")
+	var wet_k := 1.0 if not wet else 0.0
+	if wet:
+		concrete = concrete.darkened(0.3)
+		kerb_col = kerb_col.darkened(0.25)
+	# base asphalt everywhere, the road lane a shade darker
+	_slab(Vector3(140, 0.02, 140), Vector3(L.w * 0.5, y0 - 0.02, mid_z), asphalt, 0.92 * wet_k + 0.35 * (1.0 - wet_k))
+	_slab(Vector3(140, 0.02, lane1 - lane0), Vector3(L.w * 0.5, y0 - 0.005, (lane0 + lane1) * 0.5), road_col,
+		0.85 * wet_k + 0.25 * (1.0 - wet_k), 0.0 if not wet else 0.2)
+	# concrete aprons either side of the lane, with slab joints
+	_slab(Vector3(140, 0.02, near_end - lane1 - 0.3), Vector3(L.w * 0.5, y0 - 0.006, (lane1 + 0.3 + near_end) * 0.5), concrete, 0.95 if not wet else 0.35)
+	_slab(Vector3(140, 0.02, 13.0), Vector3(L.w * 0.5, y0 - 0.006, lane0 - 0.3 - 6.5), concrete, 0.95 if not wet else 0.35)
+	var joint := Color(concrete.darkened(0.25))
+	for k in range(-20, 21):
+		var x: float = L.w * 0.5 + k * 3.5
+		_slab(Vector3(0.05, 0.005, near_end - lane1 - 0.3), Vector3(x, y0 + 0.006, (lane1 + 0.3 + near_end) * 0.5), joint, 1.0)
+		_slab(Vector3(0.05, 0.005, 13.0), Vector3(x, y0 + 0.006, lane0 - 6.8), joint, 1.0)
+	for z in [lane0 - 3.6, lane0 - 7.2, lane0 - 10.8]:
+		_slab(Vector3(140, 0.005, 0.05), Vector3(L.w * 0.5, y0 + 0.006, z), joint, 1.0)
+	# kerbs, with a drop kerb for the forklift on the near side
+	_slab(Vector3(140, 0.16, 0.3), Vector3(L.w * 0.5, y0 + 0.06, lane0 - 0.15), kerb_col, 0.8)
+	# near kerb, dropped (and hatched) where the forklift crosses from the cargo bay to the lorry
+	var d0 := bay_rect.position.x - 0.6 if bay_rect.size.x > 0.0 else 0.0
+	var d1 := bay_rect.end.x + 0.6 if bay_rect.size.x > 0.0 else 0.0
+	var far_l: float = L.w * 0.5 - 70.0
+	var far_r: float = L.w * 0.5 + 70.0
+	_slab(Vector3(d0 - far_l, 0.16, 0.3), Vector3((far_l + d0) * 0.5, y0 + 0.06, lane1 + 0.15), kerb_col, 0.8)
+	_slab(Vector3(far_r - d1, 0.16, 0.3), Vector3((far_r + d1) * 0.5, y0 + 0.06, lane1 + 0.15), kerb_col, 0.8)
+	if d1 > d0:
+		_slab(Vector3(d1 - d0, 0.03, 0.3), Vector3((d0 + d1) * 0.5, y0 + 0.0, lane1 + 0.15), kerb_col, 0.8)
+		var k := 0
+		var hx := d0 + 0.25
+		while hx < d1 - 0.1:
+			_slab(Vector3(0.22, 0.004, 0.26), Vector3(hx, y0 + 0.017, lane1 + 0.15),
+				Color("#e2b43a") if k % 2 == 0 else Color("#1d1d1f"), 0.7)
+			hx += 0.3
+			k += 1
+	# road paint: centre dashes before and after the lorry, a STOP line where it pulls up
+	var paint := Color("#e8e2d2") if not night else Color("#9a968c")
+	for k in range(-14, 15):
+		var x: float = L.w * 0.5 + k * 3.0
+		if x > -6.5 and x < L.w + 1.5:
+			continue
+		_slab(Vector3(1.5, 0.004, 0.14), Vector3(x, y0 + 0.002, mid_z), paint, 0.7)
+	_slab(Vector3(0.22, 0.004, lane1 - lane0 - 0.5), Vector3(-5.8, y0 + 0.002, mid_z), paint, 0.7)
+	var slow := Label3D.new()
+	slow.text = "SLOW"
+	slow.font_size = 160
+	slow.pixel_size = 0.01
+	slow.modulate = Color(paint, 0.85)
+	slow.outline_size = 0
+	slow.rotation = Vector3(-PI / 2, PI / 2, 0)
+	slow.position = Vector3(L.w + 7.0, y0 + 0.01, mid_z)
+	slow.shaded = true
+	static_root.add_child(slow)
+	# warehouse squared up to the far apron, tea hut beside it
 	var wh := _model("warehouse")
-	wh.position = Vector3(L.w * 0.5 - 4.0, -1.36, -5.6)
-	wh.rotation.y = 0.3
+	wh.position = Vector3(L.w * 0.5 - 1.0, y0, lane0 - 2.9)
 	static_root.add_child(wh)
 	var hut := _model("tea_hut")
-	hut.position = Vector3(-6.5, -1.36, -3.4)  # off the road the lorry takes
-	hut.rotation.y = 0.9
+	hut.position = Vector3(L.w * 0.5 - 11.8, y0, lane0 - 2.4)
+	hut.rotation.y = 0.0
 	static_root.add_child(hut)
 	if wet:
 		_build_puddles()
 		if not reduce_motion:
 			_build_rain()
-	# painted bay lines
-	for i in range(-1, 3):
-		var line := MeshInstance3D.new()
-		var lm := PlaneMesh.new()
-		lm.size = Vector2(L.w + 8.0, 0.12)
-		line.mesh = lm
-		line.material_override = _mat(Color("#d9b43c"), 1.0, 0.0, false)
-		line.position = Vector3(L.w * 0.5 - 1.5, -1.35, -2.2 + i * (L.h + 4.4) / 2.0)
-		if dock_end > 0.0 and line.position.z > L.h:
-			line.queue_free()
-			continue
-		static_root.add_child(line)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(L.id)
-	var dock := _model("loading_dock")
-	dock.position = Vector3(L.w + 4.6, -1.36, -3.6)  # beside the road, not across it
-	static_root.add_child(dock)
-	var props := [["traffic_cone", Vector3(-1.6, -1.36, L.h + 1.2)], ["traffic_cone", Vector3(-0.8, -1.36, L.h + 1.6)],
-		["bollard", Vector3(L.w + 1.6, -1.36, -1.6)], ["bollard", Vector3(L.w + 1.6, -1.36, L.h + 1.0)],
-		["crate_stack", Vector3(L.w + 2.6, -0.36, -2.8)], ["lamp_post", Vector3(-3.5, -1.36, -2.5)],
-		["forklift", Vector3(L.w + 1.0, -1.36, L.h + 3.0)], ["crate_stack", Vector3(-6.0, -1.36, L.h + 2.5)],
-		["traffic_cone", Vector3(L.w + 0.5, -1.36, L.h + 1.4)]]
+	# sodium street lamps along the far kerb, arms over the road, warm pools of light
+	for x in [-9.0, L.w * 0.5 + 0.5, L.w + 10.0]:
+		var lamp := _model("lamp_post")
+		lamp.position = Vector3(x, y0, lane0 - 0.7)
+		lamp.rotation.y = PI / 2
+		static_root.add_child(lamp)
+		var light := OmniLight3D.new()
+		light.light_color = Color("#ffb062")
+		light.light_energy = 5.0 if night else 1.6
+		light.omni_range = 11.0
+		light.omni_attenuation = 0.9
+		light.position = lamp.position + Vector3(0, 3.6, 0.0) + lamp.basis.x * 0.8
+		static_root.add_child(light)
+	# yard dressing, close in round the bay and the warehouse doors
+	var bx0 := bay_rect.position.x if bay_rect.size.x > 0.0 else -1.0
+	var bx1 := bay_rect.end.x if bay_rect.size.x > 0.0 else float(L.w)
+	var bz0 := bay_rect.position.y if bay_rect.size.x > 0.0 else float(L.h) + 1.0
+	var bz1 := bay_rect.end.y if bay_rect.size.x > 0.0 else float(L.h) + 4.0
+	var bzm := (bz0 + bz1) * 0.5
+	var props := [
+		# the forklift that brought the cargo out, parked beside the bay with the next load up
+		["forklift", Vector3(bx0 - 2.75, y0, bzm), 0.0],
+		["pallet", Vector3(bx0 - 1.6, y0, bz1 + 1.0), 0.1], ["pallet", Vector3(bx0 - 1.6, y0 + 0.15, bz1 + 1.0), 0.05],
+		["pallet", Vector3(bx0 - 1.6, y0 + 0.3, bz1 + 1.0), 0.14], ["pallet", Vector3(bx0 - 1.6, y0 + 0.45, bz1 + 1.0), -0.02],
+		["cargo/boxes_a", Vector3(bx1 + 1.3, y0, bz0 + 0.6), 0.2], ["cargo/boxes_b", Vector3(bx1 + 1.4, y0, bz0 + 2.0), -0.3],
+		["crate_stack", Vector3(bx1 + 3.6, y0, bz0 + 0.2), 0.4],
+		["traffic_cone", Vector3(bx0 - 0.6, y0, lane1 + 0.75), 0.0], ["traffic_cone", Vector3(bx1 + 0.6, y0, lane1 + 0.75), 0.6],
+		["bollard", Vector3(-5.2, y0, lane1 + 0.75), 0.0], ["bollard", Vector3(bx1 + 3.4, y0, lane1 + 0.75), 0.0],
+		# in front of the warehouse doors
+		["crate_stack", Vector3(L.w * 0.5 + 2.2, y0, lane0 - 1.6), -0.2], ["cargo/boxes_c", Vector3(L.w * 0.5 - 3.6, y0, lane0 - 1.5), 0.1],
+		["pallet", Vector3(L.w * 0.5 + 6.5, y0, lane0 - 1.4), 0.3], ["pallet", Vector3(L.w * 0.5 + 6.5, y0 + 0.15, lane0 - 1.4), 0.2],
+		["traffic_cone", Vector3(L.w * 0.5 - 7.4, y0, lane0 - 0.9), 0.0], ["bollard", Vector3(L.w * 0.5 - 9.0, y0, lane0 - 0.7), 0.0],
+	]
 	for p in props:
 		var n := _model(p[0])
 		n.position = p[1]
-		if dock_end > 0.0 and n.position.z > L.h:
-			n.position.z += dock_end - L.h + 0.2  # clear of the loading bay
-		n.rotation.y = rng.randf_range(-0.6, 0.6)
+		n.rotation.y = p[2]
 		static_root.add_child(n)
+
+
+func _slab(size: Vector3, pos: Vector3, color: Color, rough := 0.9, metal := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var key := "slab|%s|%.2f|%.2f" % [color.to_html(), rough, metal]
+	var m: StandardMaterial3D = _mat_cache.get(key)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = rough
+		m.metallic = metal
+		_mat_cache[key] = m
+	mi.material_override = m
+	mi.position = pos
+	static_root.add_child(mi)
+	return mi
 
 
 ## Rain on about one shipment in three after the first chapter (see rain.gd).
@@ -427,16 +521,17 @@ func raining() -> bool:
 
 func _build_puddles() -> void:
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color("#3a4654") if not night else Color("#1c2430")
-	pm.roughness = 0.04
-	pm.metallic = 0.7
+	pm.albedo_color = Color(Color("#2a3038") if not night else Color("#141a22"), 0.55)
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.roughness = 0.03
+	pm.metallic = 0.5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(L.id) + "puddles")
 	var made := 0
 	var tries := 0
 	while made < 9 and tries < 80:
 		tries += 1
-		var p := Vector3(rng.randf_range(-7.0, L.w + 9.0), -1.355, rng.randf_range(-3.2, L.h + 6.0))
+		var p := Vector3(rng.randf_range(-7.0, L.w + 9.0), -1.347, rng.randf_range(-3.2, L.h + 6.0))
 		# keep puddles off the trailer and its shadow so the puzzle stays clean
 		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -1.8 and p.z < L.h + 1.0:
 			continue
@@ -789,16 +884,20 @@ func _build_dock() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(dock_wide + 0.8, dock_end - z0 + 0.9)
 	bay.mesh = pm
-	bay.material_override = _mat(Color("#3a3d40"))
-	bay.position = Vector3(dock_wide * 0.5 - 0.5, -1.355, (z0 - 0.75 + dock_end) * 0.5)
+	bay.material_override = _mat(Color("#4a4742") if not night else Color("#2c2a27"))
+	bay.position = Vector3(dock_wide * 0.5 - 0.5, -1.351, (z0 - 0.75 + dock_end) * 0.5)
 	static_root.add_child(bay)
-	for side in [-1, 1]:
+	bay_rect = Rect2(bay.position.x - pm.size.x * 0.5, bay.position.z - pm.size.y * 0.5, pm.size.x, pm.size.y)
+	# a white box painted round the bay
+	var paint := _mat(Color("#e8e2d2") if not night else Color("#9a968c"))
+	for e in [[Vector2(pm.size.x + 0.1, 0.1), Vector3(0, 0, -pm.size.y * 0.5)], [Vector2(pm.size.x + 0.1, 0.1), Vector3(0, 0, pm.size.y * 0.5)],
+			[Vector2(0.1, pm.size.y), Vector3(-pm.size.x * 0.5, 0, 0)], [Vector2(0.1, pm.size.y), Vector3(pm.size.x * 0.5, 0, 0)]]:
 		var line := MeshInstance3D.new()
 		var lm := PlaneMesh.new()
-		lm.size = Vector2(dock_wide + 0.8, 0.08)
+		lm.size = e[0]
 		line.mesh = lm
-		line.material_override = _mat(Color("#d9b43c"))
-		line.position = bay.position + Vector3(0, 0.002, side * pm.size.y * 0.5)
+		line.material_override = paint
+		line.position = bay.position + e[1] + Vector3(0, 0.002, 0)
 		static_root.add_child(line)
 
 

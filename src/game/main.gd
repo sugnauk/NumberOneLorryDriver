@@ -316,10 +316,10 @@ func _build_world() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#20272e")
+	env.background_color = Color("#2b2420")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#9fb0c4")
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = Color("#b8a48e")
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -328,9 +328,9 @@ func _build_world() -> void:
 	we.environment = env
 	world.add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 1.05
-	sun.light_color = Color("#fff1dc")
+	sun.rotation_degrees = Vector3(-42, -58, 0)    # low, late-afternoon sun: long warm shadows
+	sun.light_energy = 1.0
+	sun.light_color = Color("#ffd3a0")
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -339,8 +339,8 @@ func _build_world() -> void:
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30, 140, 0)
-	fill.light_energy = 0.35
-	fill.light_color = Color("#a9c4ff")
+	fill.light_energy = 0.3
+	fill.light_color = Color("#8fa2d8")
 	world.add_child(fill)
 	rig = CameraRig.new()
 	world.add_child(rig)
@@ -349,11 +349,11 @@ func _build_world() -> void:
 
 
 func set_mood(night: bool) -> void:
-	env.background_color = Color("#0c1118") if night else Color("#20272e")
-	env.ambient_light_color = Color("#5d6f99") if night else Color("#9fb0c4")
-	env.ambient_light_energy = 0.4 if night else 0.48
-	sun.light_energy = 0.55 if night else 1.0
-	sun.light_color = Color("#b9c9ff") if night else Color("#fff1dc")
+	env.background_color = Color("#0e1016") if night else Color("#2b2420")
+	env.ambient_light_color = Color("#6a6f99") if night else Color("#b8a48e")
+	env.ambient_light_energy = 0.4 if night else 0.42
+	sun.light_energy = 0.5 if night else 1.0
+	sun.light_color = Color("#b9c9ff") if night else Color("#ffd3a0")
 
 
 func sfx(name: String, pitch := 1.0, db := 0.0) -> void:

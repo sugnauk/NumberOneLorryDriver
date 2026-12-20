@@ -151,6 +151,7 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 	rig.top_down = false
 	var vs: Vector2i = board.view_size()
 	rig.frame(board.view_center(), vs.x, vs.y, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
+	rig.frame_box(board.fit_box())
 	speed = float(main.save.setting("speed", 1))
 	# restore an unfinished arrangement
 	var draft = main.save.level(L.id).get("draft", null) if not playtest else null

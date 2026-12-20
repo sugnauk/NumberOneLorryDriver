@@ -699,18 +699,91 @@ def build_stack():
 
 
 def build_forklift():
-    reset()
-    box((1.2, 0.9, 0.5), (0, 0, 0.45), mat("hivis", rough=0.4))
-    box((0.5, 0.85, 0.6), (0.3, 0, 0.95), mat("steel_dark"))
-    for cx in (-0.35, 0.35):
+    """Parked counterbalance forklift with a wrapped pallet up on its forks.
+    Forks face +X; origin on the ground under the middle of the body."""
+    reset(fine=True)
+    Y = mat("hivis", rough=0.4)
+    K = mat("steel_dark", rough=0.45, metal=0.4)
+    R = mat("rubber", rough=0.85)
+    C = mat("chrome", rough=0.2, metal=0.9)
+    # body and counterweight
+    box((1.25, 1.0, 0.42), (0.0, 0, 0.43), Y, bevel=0.08)
+    box((0.5, 1.02, 0.62), (-0.72, 0, 0.55), K, bevel=0.12)                  # counterweight
+    for k in range(5):                                                       # hazard chevrons on the back
+        o = box((0.03, 0.12, 0.42), (-0.985, -0.4 + k * 0.2, 0.55), mat("hivis" if k % 2 else "black"))
+    box((1.0, 0.92, 0.08), (0.05, 0, 0.66), K, bevel=0.03)                   # deck plate
+    for cy in (-1, 1):                                                       # wheel arches
+        box((0.62, 0.1, 0.2), (0.42, cy * 0.5, 0.48), Y, bevel=0.06)
+        box((0.48, 0.1, 0.18), (-0.55, cy * 0.5, 0.46), K, bevel=0.06)
+    # wheels: big drive wheels at the front, steer wheels at the back
+    for x, r, w in ((0.42, 0.27, 0.2), (-0.55, 0.2, 0.17)):
         for cy in (-1, 1):
-            cyl(0.2, 0.15, (cx, cy * 0.45, 0.2), mat("rubber"), verts=12, rot=(math.pi / 2, 0, 0))
-    for cy in (-0.25, 0.25):
-        box((0.06, 0.06, 1.8), (-0.65, cy, 0.95), mat("steel_dark"))
-        box((0.8, 0.1, 0.04), (-1.05, cy, 0.12), mat("steel"))
-    box((0.05, 0.8, 0.05), (0.3, 0, 1.6), mat("steel_dark"))
+            smooth_sides(cyl(r, w, (x, cy * 0.45, r), R, verts=24, rot=(math.pi / 2, 0, 0)))
+            smooth_sides(cyl(r * 0.55, w + 0.02, (x, cy * 0.45, r), mat("hivis", rough=0.35), verts=18, rot=(math.pi / 2, 0, 0)))
+            smooth_sides(cyl(r * 0.18, w + 0.04, (x, cy * 0.45, r), C, verts=10, rot=(math.pi / 2, 0, 0)))
+            for t in range(8):                                               # tread blocks
+                ang = t * math.tau / 8
+                spin(box((0.06, w + 0.01, 0.03), (x + math.cos(ang) * r, cy * 0.45, r + math.sin(ang) * r), R), (0, -ang, 0))
+    # seat, steering, levers
+    box((0.34, 0.42, 0.1), (-0.25, 0, 0.76), mat("black", rough=0.6), bevel=0.04)
+    o = box((0.1, 0.42, 0.42), (-0.42, 0, 0.96), mat("black", rough=0.6), bevel=0.04)
+    spin(o, (0, 0.2, 0))
+    o = cyl(0.025, 0.42, (0.18, 0, 0.9), K, verts=8, rot=(0, -0.5, 0))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.14, minor_radius=0.022, location=(0.08, 0, 1.08), rotation=(0, -0.9, 0))
+    assign(bpy.context.active_object, mat("black", rough=0.4))
+    for k, col in enumerate(("seal_red", "black", "black")):
+        cyl(0.012, 0.22, (0.35, -0.12 + k * 0.08, 0.86), K, verts=6, rot=(0, -0.3, 0))
+        sphere(0.025, (0.38, -0.12 + k * 0.08, 0.97), mat(col), segs=8, rings=6)
+    # overhead guard
+    for x in (0.42, -0.62):
+        for cy in (-1, 1):
+            cyl(0.035, 1.55 if x > 0 else 1.45, (x, cy * 0.42, 1.38 if x > 0 else 1.33), K, verts=8,
+                rot=(0, -0.08 if x > 0 else 0.0, 0))
+    box((1.12, 0.92, 0.05), (-0.1, 0, 2.08), K, bevel=0.02)
+    for k in range(6):
+        box((1.0, 0.04, 0.05), (-0.1, -0.35 + k * 0.14, 2.1), mat("black", rough=0.5))
+    smooth_sides(cyl(0.07, 0.08, (-0.5, 0.3, 2.15), K, verts=14))          # amber beacon
+    smooth_sides(cyl(0.06, 0.1, (-0.5, 0.3, 2.23), mat("hivis_orange", rough=0.1, emit=2.0), verts=14))
+    for cy in (-1, 1):                                                       # work lights
+        box((0.08, 0.12, 0.08), (0.45, cy * 0.42, 2.0), K, bevel=0.015)
+        box((0.01, 0.09, 0.06), (0.49, cy * 0.42, 2.0), mat("window", emit=2.0))
+    # mast, lift cylinder, chains
+    for cy in (-1, 1):
+        box((0.1, 0.08, 2.25), (0.78, cy * 0.32, 1.13), K, bevel=0.015)
+        box((0.08, 0.06, 2.05), (0.86, cy * 0.27, 1.25), mat("steel", metal=0.5, rough=0.35), bevel=0.01)
+        for k in range(14):
+            sphere(0.018, (0.83, cy * 0.18, 0.55 + k * 0.1), K, segs=6, rings=4)
+    for z in (0.3, 1.2, 2.2):
+        box((0.08, 0.72, 0.08), (0.8, 0, z), K)
+    smooth_sides(cyl(0.05, 1.5, (0.74, 0, 1.0), C, verts=12))
+    smooth_sides(cyl(0.07, 0.6, (0.74, 0, 0.45), K, verts=12))
+    # carriage, load backrest and forks (raised a little, carrying a pallet)
+    lift = 0.32
+    box((0.08, 0.86, 0.32), (0.93, 0, lift + 0.22), K, bevel=0.015)
+    for k in range(5):
+        box((0.04, 0.03, 0.62), (0.95, -0.32 + k * 0.16, lift + 0.62), K)
+    box((0.04, 0.86, 0.04), (0.95, 0, lift + 0.93), K)
+    for cy in (-1, 1):
+        box((0.05, 0.12, 0.45), (0.98, cy * 0.26, lift + 0.12), mat("steel", metal=0.6, rough=0.35))
+        box((1.05, 0.12, 0.05), (1.5, cy * 0.26, lift - 0.08), mat("steel", metal=0.6, rough=0.35), bevel=0.01)
+        o = box((0.12, 0.12, 0.05), (2.04, cy * 0.26, lift - 0.09), mat("steel", metal=0.6, rough=0.35))
+    # the pallet and its load: stacked cartons under shrink wrap
+    pz = lift - 0.05
+    for cy in (-0.42, 0.0, 0.42):
+        box((1.0, 0.12, 0.09), (1.52, cy, pz + 0.045), mat("wood", rough=0.8))
+    for k in range(5):
+        box((0.12, 1.0, 0.025), (1.1 + k * 0.21, 0, pz + 0.1), mat("wood", rough=0.8))
+    import random
+    rnd = random.Random(11)
+    for i in range(2):
+        for j in range(2):
+            for l in range(2):
+                box((0.46, 0.46, 0.3), (1.29 + i * 0.47, -0.235 + j * 0.47, pz + 0.27 + l * 0.31),
+                    mat(rnd.choice(["kraft", "kraft", "wood"]), rough=0.85), bevel=0.02)
+    box((0.98, 0.98, 0.64), (1.52, 0, pz + 0.43), mat("white", rough=0.15, alpha=0.35), bevel=0.04)   # cling film
+    box((0.99, 0.2, 0.1), (1.52, 0, pz + 0.6), mat("seal_red", rough=0.5))   # strap
+    box((0.01, 0.3, 0.2), (2.025, 0.1, pz + 0.45), mat("white"))             # delivery label
     export("forklift")
-
 
 # ---------------------------------------------------------------------------
 # Inspectors: shared clockwork body + character-specific heads and props.

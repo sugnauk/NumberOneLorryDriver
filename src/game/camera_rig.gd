@@ -32,9 +32,41 @@ func _ready() -> void:
 
 var _fw := 8
 var _fh := 8
+var fit := AABB()           # when set, the camera fits this box from whatever angle it looks
+
+
+## Fit a box (the lorry and its dock) on screen; zoom 1.0 is "fitted".
+func frame_box(box: AABB) -> void:
+	fit = box
+	target = box.get_center()
+	target.y = -1.36 + 0.6
+	pan = Vector3.ZERO
+	zoom = 1.0
+	_size = fit_size(_yaw, _pitch)
+	_apply(1.0)
+
+
+## Ortho height needed to show the whole fit box at this yaw and pitch in the free part of the screen.
+func fit_size(yaw: float, pitch: float) -> float:
+	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
+	var up := Vector3.UP if absf(pitch) < deg_to_rad(88.5) else Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := up.cross(dir).normalized()
+	var upv := dir.cross(right).normalized()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for i in range(8):
+		var p := fit.position + fit.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) - target
+		var q := Vector2(p.dot(right), p.dot(upv))
+		lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
+		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+	var ext := Vector2(maxf(absf(lo.x), absf(hi.x)), maxf(absf(lo.y), absf(hi.y))) * 2.0
+	var vp := cam.get_viewport().get_visible_rect().size if cam and cam.is_inside_tree() else Vector2(16, 9)
+	var ra := (vp.x * view_rect.size.x) / maxf(1.0, vp.y * view_rect.size.y)
+	return maxf(ext.y, ext.x / maxf(ra, 0.2)) * 1.06 + 0.4
 
 
 func frame(center: Vector3, w: int, h: int, viewport_aspect: float) -> void:
+	fit = AABB()
 	_fw = w
 	_fh = h
 	target = center
@@ -87,7 +119,12 @@ func _apply(k: float) -> void:
 	var wy := want_yaw()
 	_yaw += wrapf(wy - _yaw, -PI, PI) * k
 	_pitch = lerpf(_pitch, want_pitch(), k)
-	_size = lerpf(_size, (top_size() if top_down else base_size) * zoom, k)
+	var want := base_size
+	if fit.size != Vector3.ZERO:
+		want = fit_size(_yaw, _pitch)
+	elif top_down:
+		want = top_size()
+	_size = lerpf(_size, want * zoom, k)
 	cam.size = _size / maxf(view_rect.size.y, 0.2)
 	var dir := Vector3(sin(_yaw) * cos(_pitch), -sin(_pitch), cos(_yaw) * cos(_pitch))
 	var focus := target + pan

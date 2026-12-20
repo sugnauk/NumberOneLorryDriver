@@ -1013,7 +1013,7 @@ func _build_inspectors() -> void:
 		tag.font_size = 72
 		tag.pixel_size = 0.004
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.position = Vector3(0, 1.55, 0)
+		tag.position = Vector3(0, 1.9, 0)
 		tag.outline_size = 14
 		tag.modulate = Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER)
 		root.add_child(tag)

@@ -17,6 +17,7 @@ const THEMES := {
 	"zoo": "Exotic animals",
 	"boats": "Boatyard",
 	"racing": "Race team",
+	"mixed": "Mixed load",
 }
 const THEME_ORDER := ["removals", "music", "garden", "zoo", "boats", "racing"]
 
@@ -113,8 +114,44 @@ const BOXES_NAME := "Boxed goods"
 const BOXES_COLOR := Color("#bf9563")
 
 
+## One theme per lorry. A theme whose objects cover every crate shape in the level is
+## preferred; one that falls short by a single crate is next (that crate travels as
+## boxed goods); otherwise, and deliberately now and then, the lorry is a mixed load.
 static func theme_of(L) -> String:
-	return THEME_ORDER[absi(hash(str(L.id) + "theme")) % THEME_ORDER.size()]
+	var need := {}
+	for i in range(L.pieces.size()):
+		var p: Dictionary = L.pieces[i]
+		if p.kind != "crate" or int(p.height) != 1:
+			continue
+		var f := fit(L.shapes[i][0])
+		if not f.is_empty():
+			need[f.fam] = int(need.get(f.fam, 0)) + 1
+	# sha256, not hash(): similar ids ("4-1", "4-2") must not get similar picks
+	var h := (str(L.id) + "/theme").sha256_text().substr(0, 7).hex_to_int()
+	if int(L.chapter) > 1 and h % 7 == 0:
+		return "mixed"
+	var best := []
+	var best_short := 99
+	for th in THEME_ORDER:
+		var short := 0
+		for fam in need:
+			short += maxi(0, int(need[fam]) - _count(th, fam))
+		if short < best_short:
+			best_short = short
+			best = [th]
+		elif short == best_short:
+			best.append(th)
+	if best_short > 1:
+		return "mixed"
+	return best[h % best.size()]
+
+
+static func _count(theme: String, fam: String) -> int:
+	var n := 0
+	for id in OBJECTS:
+		if OBJECTS[id][1] == theme and OBJECTS[id][2] == fam:
+			n += 1
+	return n
 
 
 static func _norm(cells: Array) -> Array:
@@ -188,18 +225,10 @@ static func assign(L) -> Array:
 
 
 static func _choose(fam: String, theme: String, used: Dictionary, seed_: int) -> String:
-	var own := []
-	var other := []
+	var pool := []
 	for id in OBJECTS:
-		if OBJECTS[id][2] != fam:
-			continue
-		if OBJECTS[id][1] == theme:
-			own.append(id)
-		else:
-			other.append(id)
-	for pool in [own, other]:
-		var fresh: Array = pool.filter(func(id): return not used.has(id))
-		if not fresh.is_empty():
-			return fresh[seed_ % fresh.size()]
-	var all_: Array = own + other
-	return all_[seed_ % all_.size()] if not all_.is_empty() else ""
+		if OBJECTS[id][2] == fam and (theme == "mixed" or OBJECTS[id][1] == theme):
+			pool.append(id)
+	var fresh: Array = pool.filter(func(id): return not used.has(id))
+	# a themed lorry never borrows another theme's goods: the spare crate is boxed
+	return fresh[seed_ % fresh.size()] if not fresh.is_empty() else ""

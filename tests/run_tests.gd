@@ -13,6 +13,8 @@ const Level = preload("res://src/sim/level.gd")
 const Simulator = preload("res://src/sim/simulator.gd")
 const Solver = preload("res://src/sim/solver.gd")
 const Campaign = preload("res://src/sim/campaign.gd")
+const Cargo = preload("res://src/game/cargo.gd")
+const Rain = preload("res://src/game/rain.gd")
 
 var passed := 0
 var failed := 0
@@ -41,6 +43,7 @@ func _initialize() -> void:
 		_section("determinism", _test_determinism)
 		_section("save round trip", _test_save)
 		_section("solver cross-check", _test_cross_check)
+		_section("themed lorries and rain", _test_presentation)
 	_section("campaign", _test_campaign)
 	print("\n%d passed, %d failed (%.1f s)" % [passed, failed, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if failed > 0 else 0)
@@ -281,6 +284,36 @@ func _test_cross_check() -> void:
 			continue
 		check(rl.classes == rb.classes and rl.min_turns == rb.min_turns,
 			"%s lazy (%d classes, min %d) == brute (%d classes, min %d)" % [lv.id, rl.classes, rl.min_turns, rb.classes, rb.min_turns])
+
+
+## Every lorry carries one theme's goods (or is a declared mixed load), never the
+## same object twice; about a third of later levels rain; rain scores behave.
+func _test_presentation() -> void:
+	var c: Dictionary = Campaign.load_campaign()
+	var rain := 0
+	var later := 0
+	for lv in c.levels:
+		var L = Level.from_dict(lv)
+		var th := Cargo.theme_of(L)
+		check(Cargo.THEMES.has(th), "%s has a known theme" % lv.id)
+		var seen := {}
+		for o in Cargo.assign(L):
+			if o.has("id"):
+				check(th == "mixed" or Cargo.OBJECTS[o.id][1] == th, "%s: %s belongs to %s" % [lv.id, o.id, th])
+				check(not seen.has(o.id), "%s: %s appears once" % [lv.id, o.id])
+				seen[o.id] = true
+		if int(L.chapter) > 1:
+			later += 1
+			if Rain.is_rain_level(L):
+				rain += 1
+		else:
+			check(not Rain.is_rain_level(L), "%s: chapter 1 stays dry" % lv.id)
+	check(rain > later / 6 and rain < later / 2, "about a third of later levels rain (%d of %d)" % [rain, later])
+	var best: Dictionary = Rain.score(20.0, 1, 0, 3)
+	check(int(best.score) == 1000 and best.rating == "Bone dry", "fast first-time load scores 1000")
+	check(int(Rain.score(120.0, 1, 0, 3).score) < 1000, "slow load loses points")
+	check(int(Rain.score(20.0, 3, 0, 3).score) == 700, "two extra inspections cost 300")
+	check(int(Rain.score(9999.0, 99, 9, 3).score) == 50, "score never drops below 50")
 
 
 func _test_campaign() -> void:

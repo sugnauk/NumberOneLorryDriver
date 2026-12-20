@@ -8,6 +8,7 @@ const Style = preload("res://src/game/style.gd")
 const Cargo = preload("res://src/game/cargo.gd")
 const W = preload("res://src/ui/widgets.gd")
 const Flavour = preload("res://src/game/flavour.gd")
+const Rain = preload("res://src/game/rain.gd")
 
 signal back_requested
 signal next_requested
@@ -74,6 +75,12 @@ var hint_btn: Button
 var hints_used := 0
 var hinted := {}                    # movable index -> placement a hint fixed in place
 var failed_runs := 0
+# rain levels: load quickly and get it right first time
+var rain_clock := false
+var rain_secs := 0.0
+var rain_done := false
+var inspections := 0
+var rain_label: Label
 var run_btn: Button
 var putback_btn: Button
 var rotate_btn: Button
@@ -122,7 +129,9 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 		hand_rot.append(0)
 	board.reduce_motion = bool(main.save.setting("reduce_motion", false))
 	board.night = int(L.chapter) == 10
+	board.dock_enabled = true
 	board.build(L)
+	rain_clock = board.raining() and not playtest
 	if not playtest:
 		board.drive_in()
 	# show recognisable cargo by name in the hold and in messages
@@ -131,7 +140,8 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 			L.pieces[i].label = board.objects[i].name
 	rig.yaw_index = 0
 	rig.top_down = false
-	rig.frame(board.center(), L.w, L.h, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
+	var vs: Vector2i = board.view_size()
+	rig.frame(board.view_center(), vs.x, vs.y, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
 	speed = float(main.save.setting("speed", 1))
 	# restore an unfinished arrangement
 	var draft = main.save.level(L.id).get("draft", null) if not playtest else null
@@ -567,7 +577,8 @@ func _one_line(box: Container, sep: float) -> float:
 
 
 func _fit_size(aspect: float) -> float:
-	var diag := sqrt(float(L.w * L.w + L.h * L.h))
+	var vs: Vector2i = board.view_size()
+	var diag := sqrt(float(vs.x * vs.x + vs.y * vs.y))
 	return maxf(diag * 0.78, (diag * 1.25) / maxf(aspect, 0.4)) + 1.0
 
 
@@ -575,7 +586,7 @@ func _subtitle() -> String:
 	if playtest:
 		return "WORKSHOP PLAYTEST"
 	return "CHAPTER %d · SHIPMENT %d · %s" % [int(L.chapter), int(level_data.get("index_in_chapter", 1)),
-		Cargo.THEMES[Cargo.theme_of(L)].to_upper()]
+		Cargo.THEMES[Cargo.theme_of(L)].to_upper()] + (" · RAIN: BEAT THE CLOCK" if Rain.is_rain_level(L) else "")
 
 
 func _build_programs(shift := 0) -> void:
@@ -757,12 +768,19 @@ func _refresh_goals(snap) -> void:
 	if L.shifts.size() > 1:
 		chips.append(["Pass all %d shifts" % L.shifts.size(), snap != null and bool(snap.won), "The same load must pass every inspection round in turn. Each shift starts again from your arrangement."])
 	chips.append(["Everyone out by turn %d" % L.turns, false, "All inspectors must leave through an EXIT door."])
+	if rain_clock:
+		chips.append(["", rain_done, "It's chucking it down. Load fast and pass first time: the clock runs while you load, and each inspection counts."])
 	for ch in chips:
 		var p := PanelContainer.new()
 		p.add_theme_stylebox_override("panel", Style.block(Style.GREEN.darkened(0.45) if ch[1] else Style.PANEL_2, 14, 3, 10))
 		p.tooltip_text = ch[2]
 		p.mouse_filter = Control.MOUSE_FILTER_PASS
-		p.add_child(Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true))
+		var lab := Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true)
+		p.add_child(lab)
+		if ch[0] == "":
+			p.add_theme_stylebox_override("panel", Style.block(Color("#2b5f8a") if not ch[1] else Style.GREEN.darkened(0.45), 14, 3, 10))
+			rain_label = lab
+			_update_clock()
 		goals_box.add_child(p)
 	_fit_goals()
 
@@ -971,6 +989,8 @@ func _show_edit_board() -> void:
 		var p: Dictionary = L.pieces[i]
 		solid.append(not ((p.kind == "phase" and int(p.phase) != 0) or (p.kind == "toggle" and not p.solid_start)))
 	board.set_selected(-1)
+	board.held_piece = mov[selected] if selected >= 0 and place[selected] != null else -1
+	board.lifted_piece = mov[selected] if selected >= 0 and place[selected] == null else -1
 	board.show_edit(_full_place(), solid)
 	_update_ghost()
 
@@ -1287,6 +1307,7 @@ func start_inspection() -> void:
 	selected = -1
 	board.clear_ghost()
 	board.show_hover(Vector2i(-1, -1))
+	inspections += 1
 	var s = Simulator.simulate(L, place, true)
 	history = s.history
 	sim_result = s.result()
@@ -1400,7 +1421,19 @@ func _update_piece_bar() -> void:
 		board.show_focus(L.cells_of(mov[focus_piece], place[focus_piece]) if show else [], int(place[focus_piece].layer) if show else 0)
 
 
+func _update_clock() -> void:
+	if rain_label == null or not is_instance_valid(rain_label):
+		return
+	var t := int(rain_secs)
+	rain_label.text = "%sRain clock %d:%02d · go %d" % ["✓ " if rain_done else "", t / 60, t % 60, maxi(1, inspections + (0 if mode == "play" or rain_done else 1))]
+
+
 func _process(delta: float) -> void:
+	if rain_clock and not rain_done and mode == "edit" and not board.driving:
+		var before := int(rain_secs)
+		rain_secs += delta
+		if int(rain_secs) != before:
+			_update_clock()
 	_update_piece_bar()
 	if mode != "play" or history.is_empty():
 		return
@@ -1478,6 +1511,20 @@ func _finish() -> void:
 			body += "  Fastest known: %d.%s" % [par, "  ⚙ Clockwork rating!" if clockwork else ""]
 		if hints_used > 0:
 			body += "\n%d %s used." % [hints_used, "hint" if hints_used == 1 else "hints"]
+		if rain_clock and not rain_done:
+			rain_done = true
+			var r := Rain.score(rain_secs, inspections, hints_used, mov.size())
+			var best := 0
+			if not playtest:
+				best = main.save.record_rain(L.id, int(r.score))
+			var t := int(rain_secs)
+			body += "\n\nRAIN SCORE %d · %s\nLoaded in %d:%02d (par %d:%02d) · %d %s" % [r.score, r.rating,
+				t / 60, t % 60, int(r.par) / 60, int(r.par) % 60, inspections, "inspection" if inspections == 1 else "inspections"]
+			if best > int(r.score):
+				body += " · best %d" % best
+			elif best == int(r.score) and best > 0:
+				body += " · new best!"
+			_update_clock()
 		var outro := str(level_data.get("outro", ""))
 		if outro != "":
 			body += "\n\n“%s”" % outro
@@ -1657,6 +1704,12 @@ func _on_button(e: InputEventMouseButton) -> void:
 	if e.pressed:
 		press_pos = e.position
 		press_cell = c
+		# cargo waiting on the dock: pick it up (and drag it in) straight from there
+		if c.x < 0:
+			var di: int = board.pick_dock(rig.cam, e.position)
+			if di >= 0 and mov.find(di) >= 0:
+				_on_card_down(mov.find(di))
+				return
 		if selected >= 0:
 			if c.x >= 0:
 				try_place(c)

@@ -5,6 +5,7 @@ extends Node3D
 
 const Level = preload("res://src/sim/level.gd")
 const Style = preload("res://src/game/style.gd")
+const Rain = preload("res://src/game/rain.gd")
 const Cargo = preload("res://src/game/cargo.gd")
 
 const LAYER_H := 0.85
@@ -39,6 +40,19 @@ var selected_piece := -1
 var night := false
 var reduce_motion := false
 var _time := 0.0
+# the dock: unplaced cargo waits on pallets beside the trailer and arcs in when loaded
+const DOCK_Y := -1.24
+var dock_enabled := false
+var dock_slots := {}             # piece index -> Transform3D on its pallet
+var dock_rects := {}             # piece index -> Rect2 (x, z) of its pallet
+var dock_end := 0.0              # far edge (z) of the dock rows
+var dock_wide := 0.0
+var held_piece := -1             # picked up off the trailer: hidden while held
+var lifted_piece := -1           # picked up off the dock: raised on its pallet
+var _docked := {}                # piece index -> bool, on the dock as last shown
+var _targets := {}               # piece index -> Transform3D it should rest at
+var _anims := {}                 # piece index -> {from, t}
+var _editing := false
 
 
 func _cargo_model(name: String) -> Node3D:
@@ -149,6 +163,14 @@ func build(level) -> void:
 	for c in get_children():
 		c.queue_free()
 	piece_nodes.clear()
+	dock_slots.clear()
+	dock_rects.clear()
+	_docked.clear()
+	_targets.clear()
+	_anims.clear()
+	held_piece = -1
+	lifted_piece = -1
+	dock_end = 0.0
 	insp_nodes.clear()
 	seal_nodes.clear()
 	gate_nodes.clear()
@@ -175,6 +197,8 @@ func build(level) -> void:
 	_build_tiles()
 	var trailer_static := static_root
 	static_root = depot_root
+	if dock_enabled:
+		_build_dock()
 	_build_depot()
 	static_root = trailer_static
 	_build_pieces()
@@ -195,6 +219,22 @@ func build(level) -> void:
 func center() -> Vector3:
 	var b := inner_box()
 	return Vector3((b.position.x + b.end.x - 1) * 0.5, 0, (b.position.y + b.end.y - 1) * 0.5)
+
+
+## Centre and size the camera should frame: the trailer, plus the dock when shown.
+func view_center() -> Vector3:
+	var c := center()
+	if dock_end > 0.0:
+		var b := inner_box()
+		c.z = (b.position.y - 0.5 + dock_end) * 0.5
+	return c
+
+
+func view_size() -> Vector2i:
+	if dock_end <= 0.0:
+		return Vector2i(L.w, L.h)
+	var b := inner_box()
+	return Vector2i(ceili(maxf(L.w, dock_wide)), ceili(dock_end - (b.position.y - 0.5)))
 
 
 func interior(c: Vector2i) -> bool:
@@ -334,6 +374,9 @@ func _build_depot() -> void:
 		line.mesh = lm
 		line.material_override = _mat(Color("#d9b43c"), 1.0, 0.0, false)
 		line.position = Vector3(L.w * 0.5 - 1.5, -1.35, -2.2 + i * (L.h + 4.4) / 2.0)
+		if dock_end > 0.0 and line.position.z > L.h:
+			line.queue_free()
+			continue
 		static_root.add_child(line)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(L.id)
@@ -348,13 +391,15 @@ func _build_depot() -> void:
 	for p in props:
 		var n := _model(p[0])
 		n.position = p[1]
+		if dock_end > 0.0 and n.position.z > L.h:
+			n.position.z += dock_end - L.h + 0.2  # clear of the loading bay
 		n.rotation.y = rng.randf_range(-0.6, 0.6)
 		static_root.add_child(n)
 
 
-## Rain on two chapters in three (a British depot, after all).
+## Rain on about one shipment in three after the first chapter (see rain.gd).
 func raining() -> bool:
-	return int(L.chapter) % 3 != 0
+	return Rain.is_rain_level(L)
 
 
 func _build_puddles() -> void:
@@ -371,6 +416,8 @@ func _build_puddles() -> void:
 		var p := Vector3(rng.randf_range(-7.0, L.w + 9.0), -1.355, rng.randf_range(-3.2, L.h + 6.0))
 		# keep puddles off the trailer and its shadow so the puzzle stays clean
 		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -1.8 and p.z < L.h + 1.0:
+			continue
+		if dock_end > 0.0 and p.x > -2.0 and p.x < dock_wide + 1.5 and p.z < dock_end + 1.2:
 			continue
 		var d := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -649,6 +696,125 @@ func _build_pieces() -> void:
 		piece_nodes.append(n)
 		n.visible = false
 
+## Pallets in rows along the near side of the trailer, one per movable piece.
+func _build_dock() -> void:
+	var z0 := float(L.h) + 1.0
+	var x := 0.0
+	var z := z0
+	var row_d := 0
+	var maxw := maxf(L.w + 2.0, 9.0)
+	var wood := _mat(Color("#9b7449"))
+	var slat := _mat(Color("#7a5634"))
+	for i in range(L.pieces.size()):
+		if L.pieces[i].fixed:
+			continue
+		var mn := Vector2i(1 << 20, 1 << 20)
+		var mx := Vector2i(-(1 << 20), -(1 << 20))
+		for c in L.shapes[i][0]:
+			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.y))
+			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
+		var bw := mx.x - mn.x + 1
+		var bd := mx.y - mn.y + 1
+		if x > 0.0 and x + bw > maxw:
+			x = 0.0
+			z += row_d + 0.55
+			row_d = 0
+		dock_slots[i] = Transform3D(Basis(), Vector3(x - mn.x, DOCK_Y, z - mn.y))
+		dock_rects[i] = Rect2(x - 0.5, z - 0.5, bw, bd)
+		dock_wide = maxf(dock_wide, x + bw)
+		# a pallet: deck boards on three runners
+		var pal := Node3D.new()
+		pal.position = Vector3(x + bw * 0.5 - 0.5, -1.36, z + bd * 0.5 - 0.5)
+		var deck := MeshInstance3D.new()
+		var dm := BoxMesh.new()
+		dm.size = Vector3(bw - 0.06, 0.04, bd - 0.06)
+		deck.mesh = dm
+		deck.material_override = wood
+		deck.position.y = 0.10
+		pal.add_child(deck)
+		for r in range(3):
+			var run := MeshInstance3D.new()
+			var rm := BoxMesh.new()
+			rm.size = Vector3(bw - 0.06, 0.08, 0.1)
+			run.mesh = rm
+			run.material_override = slat
+			run.position = Vector3(0, 0.04, (r - 1) * (bd - 0.2) * 0.5)
+			pal.add_child(run)
+		static_root.add_child(pal)
+		x += bw + 0.45
+		row_d = maxi(row_d, bd)
+	if dock_slots.is_empty():
+		return
+	dock_end = z + row_d - 0.5 + 0.3
+	# painted loading bay under the pallets
+	var bay := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(dock_wide + 0.8, dock_end - z0 + 0.9)
+	bay.mesh = pm
+	bay.material_override = _mat(Color("#3a3d40"))
+	bay.position = Vector3(dock_wide * 0.5 - 0.5, -1.355, (z0 - 0.75 + dock_end) * 0.5)
+	static_root.add_child(bay)
+	for side in [-1, 1]:
+		var line := MeshInstance3D.new()
+		var lm := PlaneMesh.new()
+		lm.size = Vector2(dock_wide + 0.8, 0.08)
+		line.mesh = lm
+		line.material_override = _mat(Color("#d9b43c"))
+		line.position = bay.position + Vector3(0, 0.002, side * pm.size.y * 0.5)
+		static_root.add_child(line)
+
+
+## The movable piece whose pallet is under the pointer, or -1.
+func pick_dock(camera: Camera3D, screen: Vector2) -> int:
+	if dock_slots.is_empty() or driving:
+		return -1
+	var from := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	if absf(dir.y) < 1e-4:
+		return -1
+	for y in [DOCK_Y + 0.6, DOCK_Y + 0.25, DOCK_Y]:
+		var t: float = (y - from.y) / dir.y
+		if t < 0:
+			continue
+		var hit: Vector3 = from + dir * t
+		for i in dock_rects:
+			if _docked.get(i, false) and piece_nodes[i].visible \
+					and (dock_rects[i] as Rect2).grow(0.15).has_point(Vector2(hit.x, hit.z)):
+				return i
+	return -1
+
+
+func _set_target(i: int, tf: Transform3D, on_dock: bool) -> void:
+	var n: Node3D = piece_nodes[i]
+	var was = _docked.get(i, null)
+	_docked[i] = on_dock
+	_targets[i] = tf
+	if _editing and was != null and was != on_dock and not reduce_motion:
+		_anims[i] = {"from": n.transform, "t": 0.0}
+	if not _anims.has(i):
+		n.transform = tf
+		if on_dock and driving:
+			n.position -= lorry_root.position
+
+
+func _animate_dock(delta: float) -> void:
+	for i in _anims.keys():
+		var a: Dictionary = _anims[i]
+		a.t = minf(1.0, float(a.t) + delta / 0.55)
+		var e: float = a.t * a.t * (3.0 - 2.0 * a.t)
+		var to: Transform3D = _targets[i]
+		var tf: Transform3D = (a.from as Transform3D).interpolate_with(to, e)
+		# lift it over the trailer wall on the way
+		tf.origin.y += sin(e * PI) * 1.5
+		piece_nodes[i].transform = tf
+		if a.t >= 1.0:
+			piece_nodes[i].transform = to
+			_anims.erase(i)
+	if driving:
+		for i in _docked:
+			if _docked[i] and not _anims.has(i):
+				piece_nodes[i].position = (_targets[i] as Transform3D).origin - lorry_root.position
+
 
 ## Colour of a piece: its object's colour, else the usual crate tint.
 func piece_col(i: int) -> Color:
@@ -904,21 +1070,36 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 		show_snapshot(b)  # a new shift starts afresh: no gliding back to the start
 		return
 	var e := t * t * (3.0 - 2.0 * t)
+	if not _editing:
+		for i in _anims:
+			piece_nodes[i].transform = _targets[i]
+		_anims.clear()
 	for i in range(L.pieces.size()):
 		var n: Node3D = piece_nodes[i]
 		var pb = b.place[i]
 		if pb == null:
-			n.visible = false
+			if dock_slots.has(i) and i != held_piece:
+				n.visible = true
+				var dt: Transform3D = dock_slots[i]
+				if i == lifted_piece:
+					dt.origin.y += 0.3
+				_set_target(i, dt, true)
+				_set_ghostly(i, false)
+			else:
+				n.visible = false
+				_docked.erase(i)
+				_anims.erase(i)
 			continue
 		n.visible = true
 		var pa = a.place[i] if a.place[i] != null else pb
 		var ta := _place_transform(i, pa)
 		var tb := _place_transform(i, pb)
-		n.transform = ta.interpolate_with(tb, e)
+		var tf := ta.interpolate_with(tb, e)
+		if i == selected_piece:
+			tf.origin.y += 0.08
+		_set_target(i, tf, false)
 		var solid: bool = b.solid[i] if e > 0.5 else a.solid[i]
 		_set_ghostly(i, not solid)
-		if i == selected_piece:
-			n.position.y += 0.08
 	for k in range(insp_nodes.size()):
 		var n: Node3D = insp_nodes[k]
 		var ia: Dictionary = a.insp[k]
@@ -1009,7 +1190,9 @@ func show_edit(place: Array, solid: Array) -> void:
 	gates.resize(L.groups.size())
 	gates.fill(false)
 	var s := {"place": place, "solid": solid, "insp": insp, "events": [], "stamped": [], "gates": gates}
+	_editing = true
 	show_snapshot(s)
+	_editing = false
 
 
 # --------------------------------------------------------------------------
@@ -1256,6 +1439,9 @@ func finish_drive() -> void:
 
 func _drive_done() -> void:
 	driving = false
+	for i in _docked:
+		if _docked[i] and not _anims.has(i):
+			piece_nodes[i].transform = _targets[i]
 	if _smoke and is_instance_valid(_smoke):
 		_smoke.emitting = false
 		var s := _smoke
@@ -1269,6 +1455,7 @@ func _process(delta: float) -> void:
 		# engine rumble while rolling
 		var t := lorry_root.position.x
 		lorry_root.position.y = absf(sin(_time * 22.0)) * 0.012 * clampf(t / 6.0, 0.0, 1.0)
+	_animate_dock(delta)
 	if reduce_motion:
 		return
 	for k in range(insp_nodes.size()):

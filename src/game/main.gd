@@ -183,6 +183,18 @@ func _smoke_touch() -> bool:
 		ps.undo()
 		ok = ok and ps.place[0] != null
 		print("SMOKE touch checks so far: %s" % ok)
+		# cargo waiting on the dock: press it there and drag it onto the trailer
+		ps.return_to_hold(0)
+		ps.hand_rot[0] = r0  # the turn it had when the target cell was chosen
+		var rect: Rect2 = board.dock_rects.get(ps.mov[0], Rect2())
+		var dock_at: Vector2 = rig.cam.unproject_position(board.to_global(
+			Vector3(rect.get_center().x, board.DOCK_Y + 0.3, rect.get_center().y)))
+		var found: int = board.pick_dock(rig.cam, dock_at)
+		send.call("down", dock_at)
+		send.call("move", at - ps.DRAG_LIFT)
+		send.call("up", at - ps.DRAG_LIFT)
+		print("SMOKE dock pick %d, placed %s" % [found, str(ps.place[0])])
+		ok = ok and found == ps.mov[0] and ps.place[0] != null
 		# hints must work around the player's own (possibly wrong) placement
 		var n := 0
 		while n < 20 and ps.reveal_piece():
@@ -408,6 +420,7 @@ func _showcase() -> void:
 		return
 	var lv: Dictionary = campaign.levels[mini(2, campaign.levels.size() - 1)]
 	var L = Level.from_dict(lv)
+	board.dock_enabled = false
 	board.build(L)
 	set_mood(false)
 	if lv.has("solution"):

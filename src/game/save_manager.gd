@@ -101,6 +101,15 @@ func store_draft(id: String, placements: Array) -> void:
 	save_data()
 
 
+## Keep the best rain score for a level; returns the best after this one.
+func record_rain(id: String, score: int) -> int:
+	var l: Dictionary = data.levels.get(id, {})
+	l["rain_best"] = maxi(int(l.get("rain_best", 0)), score)
+	data.levels[id] = l
+	save_data()
+	return int(l.rain_best)
+
+
 func completed_count(ids: Array) -> int:
 	var n := 0
 	for id in ids:

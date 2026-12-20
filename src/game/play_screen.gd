@@ -536,8 +536,15 @@ func _fit_cards(n: int, w: float, h: float, max_card: int) -> Array:
 
 
 func _size_cards(card: int) -> void:
+	var r := clampf(card * 0.42, 28.0, 40.0)
 	for c in hold_cards:
 		c.custom_minimum_size = Vector2(card, card)
+		if c.has_meta("rot_btn"):
+			var rb: Button = c.get_meta("rot_btn")
+			rb.offset_left = -r - 2
+			rb.offset_right = -2
+			rb.offset_top = 2
+			rb.offset_bottom = r + 2
 
 
 ## Width of a flow container's children laid out on one line.
@@ -623,6 +630,20 @@ func _build_hold() -> void:
 		num.position = Vector2(6, 2)
 		card.add_child(num)
 		card.button_down.connect(_on_card_down.bind(k))
+		# turn a piece while it's still in the hold, before dragging it out
+		if _rotation_matters(i):
+			var rb := Button.new()
+			rb.text = "⟳"
+			rb.focus_mode = Control.FOCUS_NONE
+			rb.tooltip_text = "Turn this piece before loading it (R while held)"
+			rb.add_theme_font_size_override("font_size", 18)
+			rb.add_theme_stylebox_override("normal", Style.flat(Color(Style.BG, 0.85), 8, 1, Style.AMBER, 2))
+			rb.add_theme_stylebox_override("hover", Style.flat(Style.AMBER.darkened(0.3), 8, 1, Style.AMBER, 2))
+			rb.add_theme_stylebox_override("pressed", Style.flat(Style.AMBER, 8, 1, Style.AMBER, 2))
+			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			rb.pressed.connect(rotate_card.bind(k))
+			card.add_child(rb)
+			card.set_meta("rot_btn", rb)
 		hold_grid.add_child(card)
 		hold_cards.append(card)
 	_refresh_hold()
@@ -636,6 +657,8 @@ func _refresh_hold() -> void:
 		thumb.placed = place[k] != null and selected != k
 		thumb.rot = hand_rot[k]
 		thumb.queue_redraw()
+		if card.has_meta("rot_btn"):
+			(card.get_meta("rot_btn") as Button).visible = place[k] == null or selected == k
 		var sel := selected == k
 		card.add_theme_stylebox_override("normal", Style.flat(Style.PANEL_2 if not sel else Style.AMBER.darkened(0.55), 10, 2 if sel else 1, Style.AMBER if sel else Style.LINE, 4))
 	var waiting := 0
@@ -648,7 +671,8 @@ func _refresh_hold() -> void:
 			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, ""),
 			"Tap the trailer to load it, or drag the card there" if touch_mode else "Right-click or R rotates where you're pointing · Esc puts it back"]
 	elif waiting > 0:
-		info_label.text = "%d piece%s still on the dock. Pick one up, then click a floor tile.\n[color=#6f7c86]Every piece must be loaded.[/color]" % [waiting, "" if waiting == 1 else "s"]
+		info_label.text = "%d piece%s still on the dock. %s\n[color=#6f7c86]Tap ⟳ on a card to turn it first. Every piece must be loaded.[/color]" % [
+			waiting, "" if waiting == 1 else "s", "Drag one onto the trailer." if touch_mode else "Drag one onto the trailer, or click it then a floor tile."]
 	else:
 		info_label.text = "[color=#64c08a]All cargo loaded.[/color] Begin the inspection when ready."
 	if run_btn:
@@ -1035,6 +1059,34 @@ func rotate_held(step: int) -> void:
 	main.sfx("rotate")
 	_refresh_hold()
 	_update_ghost()
+
+
+## Whether turning piece i changes anything (a 1x1 plain crate looks the same).
+func _rotation_matters(i: int) -> bool:
+	var shapes: Array = L.shapes[i]
+	var same := true
+	for r in range(1, shapes.size()):
+		var a: Array = shapes[r].duplicate()
+		var b: Array = shapes[0].duplicate()
+		a.sort()
+		b.sort()
+		if a != b:
+			same = false
+	return not (same and L.pieces[i].kind in ["crate", "parcel", "crystal", "contraband", "clock", "tall", "magnet", "toggle", "phase"])
+
+
+## Turn a piece that's still in the hold (or held): its card shows the new way.
+func rotate_card(k: int) -> void:
+	if mode != "edit" or k < 0:
+		return
+	if place[k] != null and selected != k:
+		rotate_placed(k)
+		return
+	hand_rot[k] = posmod(hand_rot[k] + 1, 4)
+	main.sfx("rotate")
+	_refresh_hold()
+	if selected == k:
+		_update_ghost()
 
 
 ## Rotate whatever the player is working with: the held piece, else the one

@@ -143,6 +143,13 @@ func _smoke_touch() -> bool:
 	if ok:
 		ps.selected = -1
 		ps.touch_mode = true
+		# a piece still in the hold turns from its card's corner button
+		var r0: int = ps.hand_rot[0]
+		ps.rotate_card(0)
+		var card_turns: bool = ps.hand_rot[0] == posmod(r0 + 1, 4) and ps.place[0] == null
+		for t in range(3):
+			ps.rotate_card(0)
+		ok = card_turns and ps.hand_rot[0] == r0 and ps.hold_cards[0].has_meta("rot_btn")
 		# drag a card out onto the trailer: it lands where the finger lets go
 		# (the piece rides a little above the finger so it stays visible)
 		ps._on_card_down(0)

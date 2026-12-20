@@ -27,7 +27,8 @@ Windows.
   still stuck it can load one piece where it belongs; each press reveals one more.
   Hinted pieces are locked in: undo and Clear all leave them be. Everything works with mouse, keyboard or touch.
 * On phones and tablets: drag a crate card onto the trailer and it lands where
-  you let go (it rides just above your finger so you can see it). A Rotate /
+  you let go (it rides just above your finger so you can see it). The ⟳ on a
+  card turns it before you drag it out. A Rotate /
   Put back bar then appears beside it; tap any loaded crate to bring the bar
   back, or drag it to move it. Undo and Clear all (press twice) sit under the
   crates. Pinch to zoom and drag with two fingers to pan. The layout

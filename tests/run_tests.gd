@@ -42,6 +42,7 @@ func _initialize() -> void:
 		_section("rules", _test_rules)
 		_section("determinism", _test_determinism)
 		_section("save round trip", _test_save)
+		_section("transport ledger packing", _test_ledger_pack)
 		_section("solver cross-check", _test_cross_check)
 		_section("themed lorries and rain", _test_presentation)
 	_section("campaign", _test_campaign)
@@ -232,6 +233,35 @@ func _test_determinism() -> void:
 		var a = Simulator.simulate(L, lv.solution, true)
 		var b = Simulator.simulate(L, lv.solution, true)
 		check(a.signature() == b.signature() and str(a.history) == str(b.history), "replay of %s is identical" % lv.id)
+
+
+## Every theme's objects pack into a near-square block: each object once, no
+## overlaps, each on a turned or mirrored copy of its real footprint.
+func _test_ledger_pack() -> void:
+	var Cargo = load("res://src/game/cargo.gd")
+	var Pack = load("res://src/ui/ledger_pack.gd")
+	for th in Cargo.THEME_ORDER:
+		var ids := []
+		var area := 0
+		for id in Cargo.OBJECTS:
+			if Cargo.OBJECTS[id][1] == th:
+				ids.append(id)
+				area += Cargo.FOOTPRINTS[Cargo.OBJECTS[id][2]].size()
+		var r: Dictionary = Pack.pack(ids)
+		var seen := {}
+		var ok: bool = r.pieces.size() == ids.size()
+		for pc in r.pieces:
+			var s: Array = pc.sym
+			var want := []
+			for c in Cargo.FOOTPRINTS[Cargo.OBJECTS[pc.id][2]]:
+				want.append(Vector2i(s[0] * c.x + s[1] * c.y, s[2] * c.x + s[3] * c.y) + pc.offset)
+			for c in pc.cells:
+				if seen.has(c) or c.x < 0 or c.y < 0 or c.x >= r.w or c.y >= r.h or not want.has(c):
+					ok = false
+				seen[c] = true
+			ok = ok and want.size() == pc.cells.size()
+		check(ok and seen.size() == area, "ledger packs every %s object on its own footprint" % th)
+		check(r.w * r.h - area <= maxi(2, area / 6) and float(r.w) / r.h <= 2.2, "ledger block for %s is near square (%dx%d)" % [th, r.w, r.h])
 
 
 func _test_save() -> void:

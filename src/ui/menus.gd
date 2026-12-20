@@ -4,6 +4,7 @@ extends RefCounted
 const Style = preload("res://src/game/style.gd")
 const Flavour = preload("res://src/game/flavour.gd")
 const Cargo = preload("res://src/game/cargo.gd")
+const LedgerPack = preload("res://src/ui/ledger_pack.gd")
 
 
 static func _vbox(sep := 12) -> VBoxContainer:
@@ -415,7 +416,7 @@ void fragment() {
 	func _ready() -> void:
 		var vw := get_viewport_rect().size.x
 		var narrow := vw < 760
-		tile = 58 if narrow else 76
+		tile = clampi(int((vw - 72) / 8.0), 30, 40) if narrow else 46
 		var sc := ScrollContainer.new()
 		sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -482,6 +483,7 @@ void fragment() {
 				got += 1
 		var panel := PanelContainer.new()
 		panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.92), 12, Style.LINE, 12))
+		panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var v := _vbox(8)
 		panel.add_child(v)
 		var h := HBoxContainer.new()
@@ -490,61 +492,50 @@ void fragment() {
 		h.add_child(name)
 		h.add_child(Style.label("%d/%d" % [got, ids.size()], 15, Style.GREEN if got == ids.size() else Style.MUTED, true))
 		v.add_child(h)
-		var g := GridContainer.new()
-		g.columns = int(ceil(sqrt(float(ids.size()))))     # as near a square as the count allows
-		g.add_theme_constant_override("h_separation", 6)
-		g.add_theme_constant_override("v_separation", 6)
-		for id in ids:
-			g.add_child(_tile(id))
-		v.add_child(g)
+		var pk: Dictionary = LedgerPack.pack(ids)
+		var board := Control.new()
+		board.custom_minimum_size = Vector2(pk.w * tile, pk.h * tile)
+		var holes := EmptyCells.new()
+		holes.w = pk.w
+		holes.h = pk.h
+		holes.c = tile
+		holes.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		holes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		board.add_child(holes)
+		for pc in pk.pieces:
+			board.add_child(_piece(pc))
+		v.add_child(board)
 		return panel
 
-	func _tile(id: String) -> Control:
+	func _piece(pc: Dictionary) -> Control:
+		var id: String = pc.id
 		var n: int = main.save.transported(id)
-		var col: Color = Cargo.OBJECTS[id][3]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(tile, tile)
-		b.focus_mode = Control.FOCUS_NONE
-		var face := Color(col.darkened(0.55), 1.0) if n > 0 else Color(Style.BG, 0.9)
-		var sb := Style.flat(face, 8, 2, col.darkened(0.2) if n > 0 else Style.LINE, 2)
-		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-			var s2: StyleBoxFlat = sb.duplicate()
-			if st == "hover" and n > 0:
-				s2.bg_color = col.darkened(0.4)
-				s2.border_color = Style.AMBER
-			b.add_theme_stylebox_override(st, s2)
-		var icon := TextureRect.new()
+		var lo := Vector2i(999, 999)
+		var hi := Vector2i(-999, -999)
+		for c in pc.cells:
+			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+			hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+		var pv := LedgerPiece.new()
+		pv.c = tile
+		pv.count = n
+		pv.color = Cargo.OBJECTS[id][3]
+		pv.sym = pc.sym
+		pv.offset = pc.offset - lo
+		for c in pc.cells:
+			pv.cells.append(c - lo)
 		var path := "res://assets/ui/cargo/%s.png" % id
 		if ResourceLoader.exists(path):
-			icon.texture = load(path)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 3
-		icon.offset_top = 3
-		icon.offset_right = -3
-		icon.offset_bottom = -3
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(icon)
+			pv.tex = load(path)
+		pv.position = Vector2(lo) * tile
+		pv.size = Vector2(hi - lo + Vector2i.ONE) * tile
 		if n > 0:
-			b.tooltip_text = "%s  ·  moved %d×" % [Cargo.OBJECTS[id][0], n]
-			var badge := Style.label("×%d" % n, 12, Style.INK, true)
-			badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-			badge.add_theme_constant_override("outline_size", 4)
-			badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-			badge.offset_left = -30
-			badge.offset_top = -18
-			badge.offset_right = -4
-			badge.offset_bottom = -1
-			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(badge)
-			b.pressed.connect(func(): _open(id))
+			pv.tooltip_text = "%s  ·  moved %d×" % [Cargo.OBJECTS[id][0], n]
+			pv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			pv.clicked.connect(func(): _open(id))
 		else:
-			icon.material = grey_mat
-			b.disabled = true
-			b.tooltip_text = "Not transported yet"
-		return b
+			pv.material = grey_mat
+			pv.tooltip_text = "Not transported yet"
+		return pv
 
 	func _open(id: String) -> void:
 		for c in card_layer.get_children():
@@ -628,3 +619,85 @@ class Footprint extends Control:
 			var r := Rect2(Vector2(c.x * C + 1, c.y * C + 1), Vector2(C - 3, C - 3))
 			draw_rect(r, color)
 			draw_rect(r, color.darkened(0.45), false, 2.0)
+
+
+## The faint grid behind a packed ledger section (shows any spare cells).
+class EmptyCells extends Control:
+	var w := 1
+	var h := 1
+	var c := 40
+
+	func _draw() -> void:
+		for y in range(h):
+			for x in range(w):
+				draw_rect(Rect2(x * c + 2, y * c + 2, c - 4, c - 4), Color(1, 1, 1, 0.035))
+
+
+## One cargo object drawn on its real crate cells, turned as the packer placed it.
+class LedgerPiece extends Control:
+	signal clicked
+	var c := 40
+	var cells: Array = []
+	var sym: Array = [1, 0, 0, 1]
+	var offset := Vector2i.ZERO      # canonical cell k lands on S*k + offset (local cells)
+	var tex: Texture2D
+	var color := Color.WHITE
+	var count := 0
+	var hot := false
+
+	func _ready() -> void:
+		mouse_entered.connect(func():
+			hot = true
+			queue_redraw())
+		mouse_exited.connect(func():
+			hot = false
+			queue_redraw())
+
+	func _has(cell: Vector2i) -> bool:
+		return cells.has(cell)
+
+	func _has_point(p: Vector2) -> bool:
+		return _has(Vector2i(floori(p.x / c), floori(p.y / c)))
+
+	func _gui_input(e: InputEvent) -> void:
+		if count <= 0:
+			return
+		if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed) \
+				or (e is InputEventScreenTouch and not e.pressed):
+			clicked.emit()
+			accept_event()
+
+	func _draw() -> void:
+		var moved := count > 0
+		var face := color.darkened(0.55) if moved else Color(0.09, 0.11, 0.13)
+		var inset := 2.0
+		for k in cells:
+			draw_rect(Rect2(Vector2(k) * c, Vector2(c, c)).grow(-inset * 0.5), face)
+		if tex:
+			var s := sym
+			var o := (Vector2(offset) + Vector2(0.5, 0.5) - Vector2(s[0] + s[1], s[2] + s[3]) * 0.5) * c
+			draw_set_transform_matrix(Transform2D(Vector2(s[0], s[2]) * c, Vector2(s[1], s[3]) * c, o))
+			var sz := tex.get_size() / 96.0
+			draw_texture_rect(tex, Rect2(Vector2(0.04, 0.04), sz - Vector2(0.08, 0.08)), false,
+				Color.WHITE if moved else Color(1, 1, 1, 0.8))
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+		# outline round the piece's perimeter only, so it reads as one shape
+		var edge := (Style.AMBER if hot else color.lightened(0.15)) if moved else Color(0.3, 0.35, 0.4)
+		var lw := 3.0 if hot else 2.0
+		for k in cells:
+			var r := Rect2(Vector2(k) * c, Vector2(c, c)).grow(-1.0)
+			if not _has(k + Vector2i(0, -1)):
+				draw_line(r.position, Vector2(r.end.x, r.position.y), edge, lw)
+			if not _has(k + Vector2i(0, 1)):
+				draw_line(Vector2(r.position.x, r.end.y), r.end, edge, lw)
+			if not _has(k + Vector2i(-1, 0)):
+				draw_line(r.position, Vector2(r.position.x, r.end.y), edge, lw)
+			if not _has(k + Vector2i(1, 0)):
+				draw_line(Vector2(r.end.x, r.position.y), r.end, edge, lw)
+		if moved:
+			var last: Vector2i = cells[cells.size() - 1]
+			var f := get_theme_default_font()
+			var txt := "×%d" % count
+			var pos := Vector2(last) * c + Vector2(c - 4 - f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, c - 5)
+			draw_string_outline(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
+			draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Style.INK)

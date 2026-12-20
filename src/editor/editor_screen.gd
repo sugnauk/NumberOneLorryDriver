@@ -297,9 +297,9 @@ func _build_ui() -> void:
 	bar.add_theme_constant_override("separation", 6)
 	mid.add_child(bar)
 	bar.add_child(Style.button("▶ Simulate", func(): _simulate(), "Run the inspection on the cargo as placed (Space)"))
-	bar.add_child(Style.button("⏮", func(): _seek(step - 1), "Step back"))
-	bar.add_child(Style.button("⏯", func(): play = not play, "Play / pause"))
-	bar.add_child(Style.button("⏭", func(): _seek(step + 1), "Step forward"))
+	bar.add_child(Style.button("◀", func(): _seek(step - 1), "Step back"))
+	bar.add_child(Style.button("▶ ‖", func(): play = not play, "Play / pause"))
+	bar.add_child(Style.button("▶", func(): _seek(step + 1), "Step forward"))
 	step_slider = HSlider.new()
 	step_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	step_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER

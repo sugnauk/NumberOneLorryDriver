@@ -50,7 +50,7 @@ const INSTR_NAMES := {
 	"W": "Wait", "D": "Dash (two steps)", "S": "Scan", "C": "Climb", "X": "Repeat last",
 }
 const INSTR_GLYPH := {
-	"F": "↑", "B": "↓", "L": "↶", "R": "↷", "U": "⟲", "W": "·", "D": "⇈", "S": "◉", "C": "⤒", "X": "↻",
+	"F": "↑", "B": "↓", "L": "↶", "R": "↷", "U": "⟲", "W": "·", "D": "⇈", "S": "◉", "C": "▲", "X": "↻",
 }
 const INSPECTOR_TITLES := {
 	"rookie": "The Rookie", "jobsworth": "The Jobsworth", "perfectionist": "The Perfectionist",
@@ -80,7 +80,13 @@ static func fonts() -> void:
 
 static func _load_font(path: String) -> Font:
 	if ResourceLoader.exists(path):
-		return load(path)
+		var f: Font = load(path)
+		# Barlow has no arrows or symbols, and browsers offer no system fallback,
+		# so anything it lacks is drawn from DejaVu Sans instead of a hex box
+		var sym := "res://assets/fonts/DejaVuSans-Bold.ttf"
+		if ResourceLoader.exists(sym) and f.fallbacks.is_empty():
+			f.fallbacks = [load(sym)]
+		return f
 	return ThemeDB.fallback_font
 
 

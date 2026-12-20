@@ -297,7 +297,7 @@ func _build_ui() -> void:
 	play_bar.add_theme_constant_override("h_separation", 8)
 	play_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(play_bar)
-	play_bar.add_child(Style.button("⏮", func(): seek(0), "Restart playback (Home)"))
+	play_bar.add_child(Style.button("◀◀", func(): seek(0), "Restart playback (Home)"))
 	play_bar.add_child(Style.button("◀", func(): step_back(), "Step back one turn (←)"))
 	play_btn = Style.button("Pause", func(): toggle_play(), "Play / pause (Space)", 96)
 	play_bar.add_child(play_btn)

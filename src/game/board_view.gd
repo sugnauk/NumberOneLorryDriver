@@ -245,7 +245,7 @@ func view_center() -> Vector3:
 func fit_box() -> AABB:
 	var x0 := -4.2
 	var x1 := maxf(float(L.w), dock_wide) - 0.2
-	var z0 := -0.9
+	var z0 := -2.0
 	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
 
@@ -380,8 +380,8 @@ func _build_depot() -> void:
 	var wet := raining()
 	var y0 := -1.36
 	var mid_z := float(L.h) * 0.5 - 0.5
-	var lane0 := -1.25                         # far kerb face
-	var lane1 := float(L.h) + 0.25              # near kerb face
+	var lane0 := -1.75                         # far kerb face
+	var lane1 := float(L.h) + 0.75              # near kerb face (lane centred on the lorry)
 	var near_end := maxf(dock_end, float(L.h) + 3.0) + 4.5
 	var asphalt := Color("#2a2928") if not night else Color("#161617")
 	var road_col := Color("#1f1f20") if not night else Color("#121213")
@@ -392,12 +392,12 @@ func _build_depot() -> void:
 		concrete = concrete.darkened(0.3)
 		kerb_col = kerb_col.darkened(0.25)
 	# base asphalt everywhere, the road lane a shade darker
-	_slab(Vector3(140, 0.02, 140), Vector3(L.w * 0.5, y0 - 0.02, mid_z), asphalt, 0.92 * wet_k + 0.35 * (1.0 - wet_k))
-	_slab(Vector3(140, 0.02, lane1 - lane0), Vector3(L.w * 0.5, y0 - 0.005, (lane0 + lane1) * 0.5), road_col,
-		0.85 * wet_k + 0.25 * (1.0 - wet_k), 0.0 if not wet else 0.2)
+	_ground(Vector3(140, 0.02, 140), Vector3(L.w * 0.5, y0 - 0.02, mid_z), asphalt, 0.92 * wet_k + 0.35 * (1.0 - wet_k), 0.0, 0.2, 0.14)
+	_ground(Vector3(140, 0.02, lane1 - lane0), Vector3(L.w * 0.5, y0 - 0.005, (lane0 + lane1) * 0.5), road_col,
+		0.85 * wet_k + 0.25 * (1.0 - wet_k), 0.0 if not wet else 0.2, 0.22, 0.16)
 	# concrete aprons either side of the lane, with slab joints
-	_slab(Vector3(140, 0.02, near_end - lane1 - 0.3), Vector3(L.w * 0.5, y0 - 0.006, (lane1 + 0.3 + near_end) * 0.5), concrete, 0.95 if not wet else 0.35)
-	_slab(Vector3(140, 0.02, 13.0), Vector3(L.w * 0.5, y0 - 0.006, lane0 - 0.3 - 6.5), concrete, 0.95 if not wet else 0.35)
+	_ground(Vector3(140, 0.02, near_end - lane1 - 0.3), Vector3(L.w * 0.5, y0 - 0.006, (lane1 + 0.3 + near_end) * 0.5), concrete, 0.95 if not wet else 0.35, 0.0, 0.12, 0.07)
+	_ground(Vector3(140, 0.02, 13.0), Vector3(L.w * 0.5, y0 - 0.006, lane0 - 0.3 - 6.5), concrete, 0.95 if not wet else 0.35, 0.0, 0.12, 0.07)
 	var joint := Color(concrete.darkened(0.25))
 	for k in range(-20, 21):
 		var x: float = L.w * 0.5 + k * 3.5
@@ -438,7 +438,7 @@ func _build_depot() -> void:
 	slow.modulate = Color(paint, 0.85)
 	slow.outline_size = 0
 	slow.rotation = Vector3(-PI / 2, PI / 2, 0)
-	slow.position = Vector3(L.w + 7.0, y0 + 0.01, mid_z)
+	slow.position = Vector3(zebra_x() + 4.2, y0 + 0.01, mid_z)
 	slow.shaded = true
 	static_root.add_child(slow)
 	# warehouse squared up to the far apron, tea hut beside it
@@ -487,12 +487,289 @@ func _build_depot() -> void:
 		["crate_stack", Vector3(L.w * 0.5 + 2.2, y0, lane0 - 1.6), -0.2], ["cargo/boxes_c", Vector3(L.w * 0.5 - 3.6, y0, lane0 - 1.5), 0.1],
 		["pallet", Vector3(L.w * 0.5 + 6.5, y0, lane0 - 1.4), 0.3], ["pallet", Vector3(L.w * 0.5 + 6.5, y0 + 0.15, lane0 - 1.4), 0.2],
 		["traffic_cone", Vector3(L.w * 0.5 - 7.4, y0, lane0 - 0.9), 0.0], ["bollard", Vector3(L.w * 0.5 - 9.0, y0, lane0 - 0.7), 0.0],
+		# containers stacked past the warehouse, the tea break corner, bins and grit
+		["yard_container_blue", Vector3(L.w * 0.5 + 12.2, y0, lane0 - 4.1), 0.0],
+		["yard_container_rust", Vector3(L.w * 0.5 + 12.3, y0 + 2.57, lane0 - 4.15), 0.03],
+		["yard_container_green", Vector3(L.w * 0.5 + 12.0, y0, lane0 - 6.8), 0.0],
+		["yard_bins", Vector3(L.w * 0.5 - 10.15, y0, lane0 - 3.3), 0.0],
+		["yard_bench", Vector3(L.w * 0.5 - 14.6, y0, lane0 - 2.6), 0.1],
+		["yard_planter", Vector3(L.w * 0.5 - 13.8, y0, lane0 - 0.75), 0.0],
+		["yard_grit_bin", Vector3(zebra_x() - 1.7, y0, lane0 - 0.75), 0.0],
+		["yard_skip", Vector3(bx0 - 7.8, y0, lane1 + 2.6), 0.08],
+		["yard_drums", Vector3(bx1 + 6.0, y0, lane1 + 3.2), 0.4],
+		["yard_planter", Vector3(zebra_x() + 3.2, y0, lane1 + 0.75), 0.0],
 	]
 	for p in props:
 		var n := _model(p[0])
 		n.position = p[1]
 		n.rotation.y = p[2]
 		static_root.add_child(n)
+	_build_markings(y0, lane0, lane1, mid_z, paint)
+	_build_ground_detail(y0, lane0, lane1, near_end, wet)
+
+
+## Road paint beyond the centre dashes: direction arrows, STOP, a zebra
+## crossing with Belisha beacons by the warehouse, KEEP CLEAR at the doors and
+## a bay number stencilled at the cargo bay.
+func _build_markings(y0: float, lane0: float, lane1: float, mid_z: float, paint: Color) -> void:
+	var py := y0 + 0.003
+	# arrows pointing the way the lorries run (towards -x), both lanes
+	for ax in [float(L.w) + 2.4, -9.6, zebra_x() + 8.5, -17.0]:
+		for lz in [(lane0 + mid_z) * 0.5, (lane1 + mid_z) * 0.5]:
+			_arrow(Vector3(ax, py, lz), paint)
+	_text("STOP", Vector3(-7.4, py, mid_z), 120, paint, PI / 2)
+	# zebra crossing ahead of the trailer's tail, beacons either side
+	var zx := zebra_x()
+	var zz := lane0 + 0.25
+	while zz < lane1 - 0.3:
+		_slab(Vector3(1.4, 0.004, 0.38), Vector3(zx, py, zz + 0.19), paint, 0.7)
+		zz += 0.76
+	for bz in [lane0 - 0.55, lane1 + 0.55]:
+		_beacon(Vector3(zx + 1.05, y0, bz))
+	# keep the warehouse doors clear
+	_text("KEEP  CLEAR", Vector3(float(L.w) * 0.5 - 1.0, py, lane0 - 1.05), 80, Color("#e2b43a") if not night else Color("#8f7330"), 0.0)
+	# bay number by the cargo bay, and a give-way triangle where the forklift crosses
+	if bay_rect.size.x > 0.0:
+		_text("BAY 7", Vector3(bay_rect.position.x - 1.2, py, bay_rect.end.y - 0.6), 70, paint, 0.0)
+		_arrow(Vector3(bay_rect.position.x - 1.3, py, bay_rect.position.y + 0.9), paint, -PI / 2, 0.7)
+
+
+func _text(t: String, pos: Vector3, size: int, color: Color, yaw: float) -> void:
+	var l := Label3D.new()
+	l.text = t
+	l.font_size = size
+	l.pixel_size = 0.01
+	l.modulate = Color(color, 0.85)
+	l.outline_size = 0
+	l.shaded = true
+	l.rotation = Vector3(-PI / 2, yaw, 0)
+	l.position = pos
+	static_root.add_child(l)
+
+
+func zebra_x() -> float:
+	var bx1 := bay_rect.end.x if bay_rect.size.x > 0.0 else float(L.w)
+	return maxf(float(L.w) + 4.0, bx1 + 6.6)
+
+
+## A painted arrow lying on the ground, pointing along -x rotated by yaw.
+func _arrow(pos: Vector3, color: Color, yaw := 0.0, scale := 1.0) -> void:
+	var pts := PackedVector2Array([Vector2(-1.1, 0), Vector2(-0.45, -0.38), Vector2(-0.45, -0.13), Vector2(0.9, -0.13),
+		Vector2(0.9, 0.13), Vector2(-0.45, 0.13), Vector2(-0.45, 0.38)])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var tris := Geometry2D.triangulate_polygon(pts)
+	for i in tris:
+		st.add_vertex(Vector3(pts[i].x * scale, 0, pts[i].y * scale))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.7
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation.y = yaw
+	static_root.add_child(mi)
+
+
+## A Belisha beacon: black and white pole, amber globe that glows at night.
+func _beacon(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.045
+	cm.bottom_radius = 0.045
+	cm.height = 0.28
+	for k in range(8):
+		var band := MeshInstance3D.new()
+		band.mesh = cm
+		band.material_override = _mat(Color("#f2efe6") if k % 2 == 0 else Color("#151515"))
+		band.position.y = 0.14 + k * 0.28
+		root.add_child(band)
+	var globe := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.17
+	sm.height = 0.34
+	globe.mesh = sm
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color("#ffa21c")
+	gm.emission_enabled = true
+	gm.emission = Color("#ff8a00")
+	gm.emission_energy_multiplier = 1.6 if night else 0.5
+	gm.roughness = 0.3
+	globe.material_override = gm
+	globe.position.y = 2.4
+	root.add_child(globe)
+	static_root.add_child(root)
+	if night:
+		var l := OmniLight3D.new()
+		l.light_color = Color("#ff9a2a")
+		l.light_energy = 1.2
+		l.omni_range = 3.0
+		l.position = pos + Vector3(0, 2.4, 0)
+		static_root.add_child(l)
+
+
+## Wear on the ground: oil stains where lorries stand, tyre marks, patched
+## asphalt, drain grates along the kerbs, manhole covers and weeds in the cracks.
+func _build_ground_detail(y0: float, lane0: float, lane1: float, near_end: float, wet: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(L.id) + 7
+	var stain_tex := GradientTexture2D.new()
+	stain_tex.fill = GradientTexture2D.FILL_RADIAL
+	stain_tex.fill_from = Vector2(0.5, 0.5)
+	stain_tex.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.04, 0.035, 0.03, 0.55))
+	g.set_color(1, Color(0.04, 0.035, 0.03, 0.0))
+	g.add_point(0.55, Color(0.05, 0.045, 0.04, 0.32))
+	stain_tex.gradient = g
+	var stain_m := StandardMaterial3D.new()
+	stain_m.albedo_texture = stain_tex
+	stain_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	stain_m.roughness = 0.4 if not wet else 0.15
+	stain_m.metallic = 0.2
+	var stain_mesh := PlaneMesh.new()
+	stain_mesh.size = Vector2(1, 1)
+	var bay := bay_rect if bay_rect.size.x > 0.0 else Rect2(0, L.h + 1.0, L.w, 3.0)
+	var keep_out := [Rect2(-4.6, -0.8, L.w + 4.2, L.h + 0.6), bay.grow(0.3)]
+	var placed := 0
+	var tries := 0
+	while placed < 16 and tries < 200:
+		tries += 1
+		var p := Vector2(rng.randf_range(-16.0, L.w + 16.0), rng.randf_range(lane0 - 9.0, near_end - 0.5))
+		var bad := false
+		for r in keep_out:
+			if r.has_point(p):
+				bad = true
+		if bad:
+			continue
+		var st := MeshInstance3D.new()
+		st.mesh = stain_mesh
+		st.material_override = stain_m
+		var sc := rng.randf_range(0.6, 1.8)
+		st.scale = Vector3(sc * rng.randf_range(1.0, 1.7), 1, sc)
+		st.rotation.y = rng.randf() * TAU
+		st.position = Vector3(p.x, y0 + 0.008 + placed * 0.0003, p.y)
+		static_root.add_child(st)
+		placed += 1
+	# tyre marks curving in off the road towards the bay and doors
+	var tyre := Color(0.05, 0.05, 0.05, 0.28)
+	var tm := StandardMaterial3D.new()
+	tm.albedo_color = tyre
+	tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tm.roughness = 0.6
+	for base in [Vector2(L.w + 9.0, lane0 + 0.7), Vector2(L.w + 9.0, lane1 - 0.7), Vector2(-12.0, lane0 + 0.7), Vector2(-12.0, lane1 - 0.7)]:
+		for off in [-0.42, 0.42]:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(rng.randf_range(3.0, 6.0), 0.002, 0.16)
+			mi.mesh = bm
+			mi.material_override = tm
+			mi.position = Vector3(base.x, y0 + 0.004, base.y + off)
+			mi.rotation.y = rng.randf_range(-0.05, 0.05)
+			static_root.add_child(mi)
+	# patched asphalt on the lane
+	var patch := Color("#262627") if not night else Color("#151516")
+	for k in range(3):
+		var px: float = [float(L.w) + 6.0, -11.0, float(L.w) + 12.5][k]
+		_ground(Vector3(rng.randf_range(1.2, 2.4), 0.01, rng.randf_range(0.8, 1.6)),
+			Vector3(px, y0 + 0.001, rng.randf_range(lane0 + 1.0, lane1 - 1.0)), patch, 0.8 if not wet else 0.2, 0.0, 0.25, 0.2)
+	# drain grates in the gutters
+	var grate := _mat(Color("#2b2b2c"))
+	var slot := _mat(Color("#0c0c0c"))
+	for gx in [-13.0, -4.0, float(L.w) + 5.0, float(L.w) + 14.0]:
+		for gz in [lane0 + 0.25, lane1 - 0.25]:
+			var gm := MeshInstance3D.new()
+			var gb := BoxMesh.new()
+			gb.size = Vector3(0.7, 0.01, 0.36)
+			gm.mesh = gb
+			gm.material_override = grate
+			gm.position = Vector3(gx, y0 + 0.003, gz)
+			static_root.add_child(gm)
+			for k in range(5):
+				var sl := MeshInstance3D.new()
+				var sb := BoxMesh.new()
+				sb.size = Vector3(0.06, 0.004, 0.26)
+				sl.mesh = sb
+				sl.material_override = slot
+				sl.position = Vector3(gx - 0.24 + k * 0.12, y0 + 0.009, gz)
+				static_root.add_child(sl)
+	# manhole covers
+	var cover := _mat(Color("#3a3936") if not night else Color("#222120"))
+	var cover_rim := _mat(Color("#55524c") if not night else Color("#2d2c2a"))
+	for mp in [Vector2(float(L.w) + 8.5, (lane0 + lane1) * 0.5 + 0.9), Vector2(-14.0, lane0 - 3.0), Vector2(bay.end.x + 5.5, bay.end.y - 0.3)]:
+		var rim := MeshInstance3D.new()
+		var rc := CylinderMesh.new()
+		rc.top_radius = 0.42
+		rc.bottom_radius = 0.42
+		rc.height = 0.012
+		rc.radial_segments = 24
+		rim.mesh = rc
+		rim.material_override = cover_rim
+		rim.position = Vector3(mp.x, y0 + 0.004, mp.y)
+		static_root.add_child(rim)
+		var lid := MeshInstance3D.new()
+		var lc := CylinderMesh.new()
+		lc.top_radius = 0.34
+		lc.bottom_radius = 0.34
+		lc.height = 0.014
+		lc.radial_segments = 24
+		lid.mesh = lc
+		lid.material_override = cover
+		lid.position = Vector3(mp.x, y0 + 0.007, mp.y)
+		static_root.add_child(lid)
+		for k in range(4):
+			var rib := MeshInstance3D.new()
+			var rb := BoxMesh.new()
+			rb.size = Vector3(0.5, 0.004, 0.035)
+			rib.mesh = rb
+			rib.material_override = cover_rim
+			rib.position = Vector3(mp.x, y0 + 0.016, mp.y - 0.18 + k * 0.12)
+			static_root.add_child(rib)
+	# weeds poking out along the kerb lines
+	var weed_m := _mat(Color("#5d7a37") if not night else Color("#2e3d1c"))
+	var weed_d := _mat(Color("#46612a") if not night else Color("#223015"))
+	var blade := PrismMesh.new()
+	blade.size = Vector3(0.05, 0.16, 0.02)
+	for k in range(22):
+		var wx := rng.randf_range(-16.0, L.w + 16.0)
+		var wz := lane0 - 0.32 if k % 2 == 0 else lane1 + 0.32
+		if k % 2 == 1 and bay.grow(0.8).has_point(Vector2(wx, bay.position.y + 0.1)):
+			continue
+		for b in range(rng.randi_range(3, 6)):
+			var w := MeshInstance3D.new()
+			w.mesh = blade
+			w.material_override = weed_m if b % 2 == 0 else weed_d
+			var sc := rng.randf_range(0.7, 1.6)
+			w.scale = Vector3(sc, sc, sc)
+			w.position = Vector3(wx + rng.randf_range(-0.09, 0.09), y0 + 0.07 * sc, wz + rng.randf_range(-0.05, 0.05))
+			w.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4))
+			static_root.add_child(w)
+
+
+const GROUND_SHADER := preload("res://src/game/ground.gdshader")
+
+## A yard surface slab with the weathered-ground shader.
+func _ground(size: Vector3, pos: Vector3, color: Color, rough: float, metal: float, blotch: float, grain: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := ShaderMaterial.new()
+	m.shader = GROUND_SHADER
+	m.set_shader_parameter("albedo", color)
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("metallic", metal)
+	m.set_shader_parameter("blotch", blotch)
+	m.set_shader_parameter("grain", grain)
+	m.set_shader_parameter("seed", float(absi(hash(L.id)) % 97) * 0.013)
+	mi.material_override = m
+	mi.position = pos
+	static_root.add_child(mi)
+	return mi
 
 
 func _slab(size: Vector3, pos: Vector3, color: Color, rough := 0.9, metal := 0.0) -> MeshInstance3D:
@@ -533,7 +810,7 @@ func _build_puddles() -> void:
 		tries += 1
 		var p := Vector3(rng.randf_range(-7.0, L.w + 9.0), -1.347, rng.randf_range(-3.2, L.h + 6.0))
 		# keep puddles off the trailer and its shadow so the puzzle stays clean
-		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -1.8 and p.z < L.h + 1.0:
+		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -2.3 and p.z < L.h + 1.5:
 			continue
 		if dock_end > 0.0 and p.x > -2.0 and p.x < dock_wide + 1.5 and p.z < dock_end + 1.2:
 			continue
@@ -816,7 +1093,7 @@ func _build_pieces() -> void:
 
 ## Pallets in rows along the near side of the trailer, one per movable piece.
 func _build_dock() -> void:
-	var z0 := float(L.h) + 1.0
+	var z0 := float(L.h) + 1.5
 	var x := 0.0
 	var z := z0
 	var row_d := 0

@@ -7,9 +7,12 @@ config/name="Number One Lorry Driver"
 config/description="A deterministic cargo-packing puzzle about clockwork inspectors."
 run/main_scene="res://src/game/main.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
-boot_splash/bg_color=Color(0.07, 0.09, 0.11, 1)
-boot_splash/show_image=false
-config/icon="res://assets/icon.svg"
+boot_splash/bg_color=Color(0.118, 0.098, 0.086, 1)
+boot_splash/image="res://assets/splash.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+config/icon="res://assets/icon.png"
+config/windows_native_icon="res://assets/icon.ico"
 
 [display]
 

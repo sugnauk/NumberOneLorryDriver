@@ -89,7 +89,7 @@ def gcyl_y(y0, y1, x, z, r, mat, verts=24):
 
 
 def gsph(x, y, z, r, mat, scale=(1, 1, 1)):
-    return ba.sphere(r, (x, -y, z), mat, segs=16, rings=10, scale=scale, smooth=True)
+    return ba.sphere(r, (x, -y, z), mat, segs=16, rings=10, scale=scale, smooth=True, lod=True)
 
 
 def gcone(x, y, r1, r2, z0, z1, mat, verts=24):

@@ -144,9 +144,15 @@ def cyl(radius, depth, loc, material, verts=12, rot=(0, 0, 0), name="cyl"):
     return assign(o, material)
 
 
-def sphere(radius, loc, material, segs=12, rings=8, scale=(1, 1, 1), name="sph", smooth=False):
+def sphere(radius, loc, material, segs=12, rings=8, scale=(1, 1, 1), name="sph", smooth=False, lod=False):
     if FINE:
-        segs, rings, smooth = max(segs, 16), max(rings, 10), True
+        if lod:
+            # small details: fewer segments, they are only a few pixels on screen
+            size = radius * max(scale)
+            segs, rings = (8, 6) if size < 0.02 else (12, 8) if size < 0.05 else (16, 10)
+            smooth = True
+        else:
+            segs, rings, smooth = max(segs, 16), max(rings, 10), True
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=radius, location=loc)
     o = bpy.context.active_object
     o.name = name

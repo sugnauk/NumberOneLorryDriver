@@ -21,9 +21,10 @@ const THEMES := {
 	"curios": "Auction house",
 	"fair": "Fun fair",
 	"museum": "Natural history museum",
+	"food": "Food market",
 	"mixed": "Mixed load",
 }
-const THEME_ORDER := ["removals", "music", "garden", "zoo", "boats", "racing", "winter", "curios", "fair", "museum"]
+const THEME_ORDER := ["removals", "music", "garden", "zoo", "boats", "racing", "winter", "curios", "fair", "museum", "food"]
 
 # canonical footprints, grid cells (x right, y down)
 const FOOTPRINTS := {
@@ -169,6 +170,22 @@ const OBJECTS := {
 	"pterosaur": ["Pterosaur skeleton", "museum", "T4", Color("#e8dcbc")],
 	"ankylosaurus": ["Ankylosaurus skeleton", "museum", "O4", Color("#e8dcbc")],
 	"plesiosaur": ["Plesiosaur skeleton", "museum", "S4", Color("#e8dcbc")],
+	"coffee_sack": ["Sack of coffee beans", "food", "1", Color("#b8925a")],
+	"rice_sack": ["Sack of rice", "food", "1", Color("#f4f2ea")],
+	"flour_sack": ["Sack of flour", "food", "1", Color("#ece4d0")],
+	"veg_crate": ["Crate of veg", "food", "1", Color("#7ab84a")],
+	"fish_box": ["Box of sardines", "food", "1", Color("#a8b8c8")],
+	"fish_tray": ["Fishmonger's tray", "food", "I2", Color("#c8a8a0")],
+	"tuna": ["Bluefin tuna", "food", "I3", Color("#1f3a6a")],
+	"market_barrow": ["Fruit barrow", "food", "I3", Color("#2f6f4a")],
+	"rice_stack": ["Stacked rice sacks", "food", "L3", Color("#f4f2ea")],
+	"swordfish": ["Swordfish", "food", "I4", Color("#3a3a6a")],
+	"checkout": ["Supermarket checkout", "food", "L4", Color("#2a5aa8")],
+	"manta_ray": ["Manta ray", "food", "T4", Color("#3a3a4a")],
+	"prize_pumpkin": ["Prize pumpkin", "food", "O4", Color("#f28a1a")],
+	"coffee_pallet": ["Pallet of coffee", "food", "O4", Color("#b8925a")],
+	"sausages": ["String of sausages", "food", "S4", Color("#b8603a")],
+	"eel": ["Conger eel", "food", "S4", Color("#3a4450")],
 }
 
 const BOXES := ["boxes_a", "boxes_b", "boxes_c"]

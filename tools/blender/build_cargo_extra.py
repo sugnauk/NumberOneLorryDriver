@@ -59,6 +59,8 @@ def tube(pts, radii, mat, ring=10, cap=True, sz=1.0, smooth=True):
     n = len(P)
     if isinstance(radii, (int, float)):
         radii = [radii] * n
+    big = max(radii) * max(1.0, sz)
+    ring = min(ring, 5 if big < 0.008 else 8 if big < 0.03 else 14 if big < 0.08 else ring)
     bm = bmesh.new()
     rings = []
     nrm = None

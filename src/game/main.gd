@@ -19,6 +19,8 @@ var rig
 var env: Environment
 var sun: DirectionalLight3D
 var ui: CanvasLayer
+var fader: ColorRect           # dips to black between one lorry leaving and the next arriving
+var _fade_tween: Tween
 var screen: Control
 var current_index := -1
 var orbit := false
@@ -32,6 +34,14 @@ func _ready() -> void:
 	_build_world()
 	ui = CanvasLayer.new()
 	add_child(ui)
+	var fl := CanvasLayer.new()
+	fl.layer = 20
+	add_child(fl)
+	fader = ColorRect.new()
+	fader.color = Color(0.06, 0.07, 0.08, 0.0)
+	fader.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fader.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fl.add_child(fader)
 	get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	apply_ui_scale()
@@ -66,6 +76,7 @@ func _ready() -> void:
 ## Command-line hooks used by screenshots and smoke tests:
 ##   --autosolve        load the level's stored solution and start the inspection
 ##   --step N           jump playback to snapshot N
+##   --leave S          wave the lorry off to the next shipment after S seconds
 ##   --shot FILE        save a screenshot after --after seconds, then quit
 ##   --smoke [N]        play the stored solution of every Nth level through the
 ##                      real UI at high speed, visit every screen, exit 1 on failure
@@ -89,6 +100,11 @@ func _automation(args: PackedStringArray) -> void:
 		screen.select_piece(int(args[args.find("--select-piece") + 1]))
 		screen.hover = Vector2i(2, 2)
 		screen._update_ghost()
+	if "--leave" in args and screen and screen.has_method("_drive_off"):
+		var s := screen
+		get_tree().create_timer(float(args[args.find("--leave") + 1])).timeout.connect(func():
+			if is_instance_valid(s):
+				s._drive_off())
 	if "--topdown" in args:
 		rig.toggle_top_down()
 	if "--shot" in args:
@@ -362,6 +378,20 @@ func _set_screen(s: Control) -> void:
 	screen = s
 	ui.add_child(s)
 	audio.start_background()
+	if fader.color.a > 0.0:
+		_fade(0.0, 0.45)
+
+
+func fade_out(secs: float) -> void:
+	_fade(1.0, secs)
+
+
+func _fade(to: float, secs: float) -> void:
+	if _fade_tween:
+		_fade_tween.kill()
+	fader.mouse_filter = Control.MOUSE_FILTER_STOP if to > 0.0 else Control.MOUSE_FILTER_IGNORE
+	_fade_tween = create_tween()
+	_fade_tween.tween_property(fader, "color:a", to, secs)
 
 
 # --- campaign navigation -------------------------------------------------------

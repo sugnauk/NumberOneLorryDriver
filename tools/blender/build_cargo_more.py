@@ -214,8 +214,9 @@ def python_tank():
         gbox(-0.45, y, 3.45, y + 0.03, 0.08, 0.12, M("#2a2d33", 0.5))
     for x in (-0.45, 3.42):
         gbox(x, -0.38, x + 0.03, 0.38, 0.08, 0.5, M("#2a2d33", 0.5))
-    for x in (0.55, 1.5, 2.45):
-        gbox(x - 0.015, -0.38, x + 0.015, 0.38, 0.08, 0.5, M("#2a2d33", 0.5))
+    for x in (0.55, 1.5, 2.45):                                          # frame posts on the glass edges only
+        for y in (-0.38, 0.35):
+            gbox(x - 0.015, y, x + 0.015, y + 0.03, 0.08, 0.5, M("#2a2d33", 0.5))
     gbox(-0.42, -0.36, 3.42, 0.36, 0.08, 0.1, M(SAND, 0.9))              # sand
     for x in (0.3, 1.7, 3.0):                                            # glass glints on the corners
         gbox(x, 0.365, x + 0.25, 0.37, 0.38, 0.4, M("#e8f8ff", 0.05, 0, 0.6))

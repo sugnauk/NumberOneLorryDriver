@@ -1533,7 +1533,7 @@ func _finish() -> void:
 		if playtest:
 			buttons.append(["Back to workshop", func(): back_requested.emit()])
 		else:
-			buttons.append(["Next shipment ›", func(): next_requested.emit()])
+			buttons.append(["Next shipment ›", func(): _drive_off()])
 		_show_result("SHIPMENT CLEARED", body, buttons, Style.GREEN)
 	else:
 		main.sfx("fail")
@@ -1544,6 +1544,21 @@ func _finish() -> void:
 		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
 			[["Show turn %d" % ft, func(): seek(maxi(0, ft - 1)); result_panel.visible = false],
 			["Back to loading", func(): _enter_edit()]], Style.RED)
+
+
+## Waved off: the lorry drives away, the yard dips to black as it goes, and the
+## next shipment's lorry pulls in when the new level opens.
+func _drive_off() -> void:
+	if board.leaving:
+		return
+	result_panel.visible = false
+	mode = "leaving"
+	main.sfx("windup")
+	if board.reduce_motion:
+		next_requested.emit()
+		return
+	get_tree().create_timer(1.75).timeout.connect(func(): main.fade_out(0.4))
+	board.drive_out(func(): next_requested.emit())
 
 
 func _show_result(title: String, body: String, buttons: Array, color: Color) -> void:

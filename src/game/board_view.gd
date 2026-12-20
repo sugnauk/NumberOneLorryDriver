@@ -16,6 +16,7 @@ var static_root: Node3D
 var depot_root: Node3D        # the yard: ground, buildings, props (never moves)
 var lorry_root: Node3D        # the lorry and everything on it (drives in)
 var driving := false
+var leaving := false
 var _drive_tween: Tween
 var _smoke: CPUParticles3D
 var cargo_root: Node3D
@@ -179,6 +180,9 @@ func build(level) -> void:
 	belt_nodes.clear()
 	wall_nodes.clear()
 	driving = false
+	leaving = false
+	if _drive_tween:
+		_drive_tween.kill()
 	depot_root = Node3D.new()
 	lorry_root = Node3D.new()
 	lorry_root.name = "lorry"
@@ -359,7 +363,7 @@ func _build_depot() -> void:
 	wh.rotation.y = 0.3
 	static_root.add_child(wh)
 	var hut := _model("tea_hut")
-	hut.position = Vector3(-6.0, -1.36, 0.5)
+	hut.position = Vector3(-6.5, -1.36, -3.4)  # off the road the lorry takes
 	hut.rotation.y = 0.9
 	static_root.add_child(hut)
 	if wet:
@@ -381,7 +385,7 @@ func _build_depot() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(L.id)
 	var dock := _model("loading_dock")
-	dock.position = Vector3(L.w + 3.2, -1.36, L.h * 0.5)
+	dock.position = Vector3(L.w + 4.6, -1.36, -3.6)  # beside the road, not across it
 	static_root.add_child(dock)
 	var props := [["traffic_cone", Vector3(-1.6, -1.36, L.h + 1.2)], ["traffic_cone", Vector3(-0.8, -1.36, L.h + 1.6)],
 		["bollard", Vector3(L.w + 1.6, -1.36, -1.6)], ["bollard", Vector3(L.w + 1.6, -1.36, L.h + 1.0)],
@@ -1387,6 +1391,18 @@ func drive_in(duration := 2.4) -> void:
 	driving = true
 	var start := Vector3(L.w + 26.0, 0, 0)
 	lorry_root.position = start
+	_start_smoke()
+	if _drive_tween:
+		_drive_tween.kill()
+	_drive_tween = create_tween()
+	_drive_tween.tween_property(lorry_root, "position", Vector3.ZERO, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# brake: pitch the whole lorry forward a touch, then settle
+	_drive_tween.tween_property(lorry_root, "rotation:z", 0.012, 0.12).set_ease(Tween.EASE_OUT)
+	_drive_tween.tween_property(lorry_root, "rotation:z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_callback(_drive_done)
+
+
+func _start_smoke() -> void:
 	_smoke = CPUParticles3D.new()
 	_smoke.amount = 40
 	_smoke.lifetime = 1.4
@@ -1417,14 +1433,27 @@ func drive_in(duration := 2.4) -> void:
 	# top of the exhaust stack on the new cab model
 	_smoke.position = Vector3(box.position.x - 2.6 + 0.72, -1.35 + 2.85, (box.position.y + box.end.y - 1) * 0.5 - 0.95)
 	lorry_root.add_child(_smoke)
+
+
+## The cleared lorry pulls away, the way it faces, and off the yard; on_done runs
+## once it is gone. The next shipment's lorry then rolls in from the other side.
+func drive_out(on_done: Callable, duration := 2.2) -> void:
+	finish_drive()
+	if reduce_motion or lorry_root == null:
+		on_done.call()
+		return
+	leaving = true
+	_start_smoke()
 	if _drive_tween:
 		_drive_tween.kill()
 	_drive_tween = create_tween()
-	_drive_tween.tween_property(lorry_root, "position", Vector3.ZERO, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# brake: pitch the whole lorry forward a touch, then settle
-	_drive_tween.tween_property(lorry_root, "rotation:z", 0.012, 0.12).set_ease(Tween.EASE_OUT)
-	_drive_tween.tween_property(lorry_root, "rotation:z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
-	_drive_tween.tween_callback(_drive_done)
+	# take up the load: squat back a touch, then accelerate away
+	_drive_tween.tween_property(lorry_root, "rotation:z", -0.012, 0.25).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_property(lorry_root, "position", Vector3(-(L.w + 34.0), 0, 0), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_drive_tween.parallel().tween_property(lorry_root, "rotation:z", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_callback(func():
+		leaving = false
+		on_done.call())
 
 
 func finish_drive() -> void:
@@ -1451,9 +1480,9 @@ func _drive_done() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if driving:
+	if driving or leaving:
 		# engine rumble while rolling
-		var t := lorry_root.position.x
+		var t := absf(lorry_root.position.x) + (3.0 if leaving else 0.0)
 		lorry_root.position.y = absf(sin(_time * 22.0)) * 0.012 * clampf(t / 6.0, 0.0, 1.0)
 	_animate_dock(delta)
 	if reduce_motion:

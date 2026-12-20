@@ -268,7 +268,8 @@ func _build_trailer() -> void:
 	var box := inner_box()
 	var minc := box.position
 	var maxc := box.end - Vector2i(1, 1)
-	var size := Vector3(maxc.x - minc.x + 1.6, 0.5, maxc.y - minc.y + 1.6)
+	# flush with the outer face of the walls (0.5 to the cell edge + half the 0.16 rail)
+	var size := Vector3(maxc.x - minc.x + 1.16, 0.5, maxc.y - minc.y + 1.16)
 	var mid := Vector3((minc.x + maxc.x) * 0.5, -0.33, (minc.y + maxc.y) * 0.5)
 	var chassis := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -279,7 +280,7 @@ func _build_trailer() -> void:
 	static_root.add_child(chassis)
 	var skirt := MeshInstance3D.new()
 	var sm := BoxMesh.new()
-	sm.size = Vector3(size.x - 0.4, 0.45, size.z - 0.6)
+	sm.size = Vector3(size.x - 0.3, 0.45, size.z - 0.3)
 	skirt.mesh = sm
 	skirt.material_override = _mat(Color("#2a2f35"))
 	skirt.position = mid + Vector3(0, -0.45, 0)
@@ -287,9 +288,9 @@ func _build_trailer() -> void:
 	# red band along the chassis, very British haulage
 	var band := MeshInstance3D.new()
 	var bb := BoxMesh.new()
-	bb.size = Vector3(size.x + 0.02, 0.1, size.z + 0.02)
+	bb.size = Vector3(size.x + 0.01, 0.1, size.z + 0.01)
 	band.mesh = bb
-	band.material_override = _mat(Color("#b52a22"))
+	band.material_override = _mat(lorry_color())
 	band.position = mid + Vector3(0, -0.12, 0)
 	static_root.add_child(band)
 	var wheels := _model("trailer_wheels")
@@ -298,6 +299,9 @@ func _build_trailer() -> void:
 	static_root.add_child(wheels)
 	var cab := _model("lorry_cab")
 	cab.position = Vector3(minc.x - 2.6, -1.35, (minc.y + maxc.y) * 0.5)
+	var paint := lorry_color()
+	_tint(cab, paint, "cab_red")
+	_tint(cab, paint.darkened(0.25), "cab_red_dark")
 	static_root.add_child(cab)
 	# walls / rails around the interior
 	for y in range(-1, L.h + 1):
@@ -342,6 +346,15 @@ func _build_trailer() -> void:
 				static_root.add_child(seg)
 				wall_nodes.append({"node": seg, "side": (d + 2) % 4})
 	# floor-level ground and doors handled in tiles
+
+
+## Each shipment's lorry comes in its own colour.
+const LORRY_COLORS := [Color("#d0281f"), Color("#1f5fb8"), Color("#1d6b43"), Color("#e2761b"),
+	Color("#6a3a9a"), Color("#e8b81e"), Color("#1a8f8f"), Color("#d5d9dd"), Color("#a8243f")]
+
+
+func lorry_color() -> Color:
+	return LORRY_COLORS[(str(L.id) + "/lorry").sha256_text().substr(0, 7).hex_to_int() % LORRY_COLORS.size()]
 
 
 func _build_depot() -> void:

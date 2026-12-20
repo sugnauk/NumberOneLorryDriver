@@ -493,10 +493,26 @@ def build_cab():
     for k in range(6):
         box((0.04, 1.26, 0.035), (-1.0, 0, 0.9 + k * 0.088), chrome)                  # grille slats
     box((0.05, 1.34, 0.04), (-1.0, 0, 1.42), chrome)
-    cyl(0.12, 0.03, (-1.02, 0, 1.15), cream, verts=24, rot=(0, math.pi / 2, 0))       # badge
-    text("1", 0.18, (-1.04, 0, 1.15), red, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.008)
-    box((0.03, 0.62, 0.15), (-1.15, 0, 0.42), mat("white"))                           # number plate
-    text("NO1 LRY", 0.1, (-1.17, 0, 0.42), blk, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.004)
+    cyl(0.13, 0.03, (-1.02, 0, 1.15), chrome, verts=24, rot=(0, math.pi / 2, 0))      # badge: chrome ring,
+    cyl(0.1, 0.035, (-1.025, 0, 1.15), cream, verts=24, rot=(0, math.pi / 2, 0))      # cream disc, red chevron
+    for s_ in (-1, 1):
+        o = box((0.02, 0.11, 0.035), (-1.045, s_ * 0.035, 1.15), red)
+        spin(o, (s_ * 0.8, 0, 0))
+    box((0.03, 0.62, 0.15), (-1.15, 0, 0.42), mat("hivis", rough=0.3))                # plain plate, chrome bolts
+    box((0.032, 0.64, 0.02), (-1.15, 0, 0.5), chrome)
+    box((0.032, 0.64, 0.02), (-1.15, 0, 0.34), chrome)
+    for cy in (-0.26, 0.26):
+        cyl(0.015, 0.01, (-1.168, cy, 0.42), chrome, verts=8, rot=(0, math.pi / 2, 0))
+    # grille mesh behind the slats, tow pin, bumper step and corner deflectors
+    for k in range(9):
+        box((0.02, 0.02, 0.5), (-0.985, -0.6 + k * 0.15, 1.12), dark)
+    box((0.12, 0.16, 0.1), (-1.18, 0, 0.62), dark)
+    cyl(0.03, 0.2, (-1.22, 0, 0.62), chrome, verts=10)
+    for cy in (-0.55, 0.55):
+        box((0.18, 0.4, 0.03), (-1.1, cy, 0.76), mat("steel", rough=0.6, metal=0.5))   # tread plates
+    for cy in (-1, 1):
+        o = box((0.5, 0.06, 1.2), (-0.88, cy * 1.1, 1.5), red_d, bevel=0.03)          # corner deflectors
+        spin(o, (0, 0, cy * 0.35))
     # windscreen, raked, with frame, wipers and visor
     o = box((0.06, 1.98, 0.62), (-0.93, 0, 1.85), glass)
     spin(o, (0, -0.16, 0))
@@ -519,7 +535,16 @@ def build_cab():
     cyl(0.09, 0.03, (0.2, 0.5, 2.69), blk, verts=16)
     for cy in (-0.25, 0.25):
         cone(0.06, 0.02, 0.4, (0.1, cy, 2.76), chrome, verts=16, rot=(0, -math.pi / 2, 0))
-    text("NUMBER ONE", 0.16, (-0.95, 0, 2.48), cream, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.006)
+    # roof spotlight bar, aerials and the air-con pod (no lettering)
+    box((0.08, 1.5, 0.06), (-0.98, 0, 2.5), chrome)
+    for cy in (-0.55, -0.18, 0.18, 0.55):
+        cyl(0.075, 0.08, (-1.02, cy, 2.42), chrome, verts=16, rot=(0, math.pi / 2, 0))
+        cyl(0.06, 0.02, (-1.065, cy, 2.42), lamp, verts=16, rot=(0, math.pi / 2, 0))
+    box((0.5, 0.8, 0.14), (0.25, -0.3, 2.76), mat("steel", rough=0.5, metal=0.4), bevel=0.03)
+    for k in range(4):
+        box((0.4, 0.03, 0.02), (0.25, -0.6 + k * 0.2, 2.84), dark)
+    cyl(0.008, 0.6, (0.45, 0.9, 2.9), blk, verts=6)                                    # CB aerial
+    sphere(0.02, (0.45, 0.9, 3.2), blk, segs=8, rings=4)
     # sides: windows, door, handle, mirrors, steps, livery
     for cy in (-1, 1):
         box((0.55, 0.03, 0.46), (-0.55, cy * 1.12, 1.82), glass)                       # side window
@@ -535,8 +560,23 @@ def build_cab():
             box((0.45, w * 0.35, 0.05), (-0.42, cy * (1.12 - w * 0.1), z), chrome)
         box((0.04, 0.04, 0.8), (-0.12, cy * 1.17, 1.4), chrome)                       # grab handle
         box((1.0, 0.06, 0.5), (0.3, cy * 1.1, 2.3), red, bevel=0.05)                  # side air deflector
-    text("No.1 Haulage", 0.13, (-0.56, -1.135, 1.1), cream, extrude=0.006)
-    text("Ministry approved", 0.06, (-0.56, -1.135, 0.98), mat("white"), extrude=0.004)
+    # livery sweep and panel detail instead of lettering
+    for cy in (-1, 1):
+        o = box((0.9, 0.03, 0.1), (-0.5, cy * 1.13, 1.05), cream)
+        spin(o, (0, 0.28, 0))
+        o = box((0.6, 0.03, 0.04), (-0.62, cy * 1.13, 0.94), mat("hivis", rough=0.4))
+        spin(o, (0, 0.28, 0))
+        box((0.68, 0.025, 0.02), (-0.56, cy * 1.128, 0.84), red_d)                    # door bottom seam
+        box((0.1, 0.04, 0.06), (-0.32, cy * 1.14, 1.2), blk)                          # lock
+        box((0.03, 0.04, 0.22), (-0.86, cy * 1.13, 1.7), chrome)                      # hinge pins
+        box((0.03, 0.04, 0.22), (-0.86, cy * 1.13, 1.2), chrome)
+        box((0.5, 0.04, 0.32), (0.25, cy * 1.13, 1.05), red_d, bevel=0.02)            # sleeper locker
+        box((0.08, 0.045, 0.03), (0.25, cy * 1.15, 1.13), chrome)
+        for k in range(3):
+            box((0.3, 0.04, 0.02), (0.25, cy * 1.13, 1.78 + k * 0.08), red_d)         # vent louvres
+        box((0.02, 0.04, 0.06), (0.05, cy * 1.14, 0.82), amber)                       # side marker
+        box((0.8, 0.08, 0.3), (0.95, cy * 1.2, 0.92), dark)                           # side skirt/toolbox
+        box((0.15, 0.09, 0.03), (0.95, cy * 1.22, 1.0), chrome)
     # wheels: front steer axle and twin rear drive wheels, with arches
     for x, twin in ((-0.45, False), (1.55, True)):
         for cy in (-1, 1):

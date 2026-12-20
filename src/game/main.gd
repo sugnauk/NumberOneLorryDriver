@@ -127,24 +127,55 @@ func _smoke_touch() -> bool:
 		if target.x >= 0:
 			break
 	var ok := target.x >= 0
-	var tap := func():
-		for pressed in [true, false]:
-			var e := InputEventMouseButton.new()
-			e.device = InputEvent.DEVICE_ID_EMULATION
+	var send := func(kind: String, pos: Vector2):
+		var e: InputEvent
+		if kind == "move":
+			e = InputEventMouseMotion.new()
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT
+		else:
+			e = InputEventMouseButton.new()
 			e.button_index = MOUSE_BUTTON_LEFT
-			e.pressed = pressed
-			e.position = at
-			ps._input(e)
-			ps._unhandled_input(e)
+			e.pressed = kind == "down"
+		e.device = InputEvent.DEVICE_ID_EMULATION
+		e.position = pos
+		ps._input(e)
+		ps._unhandled_input(e)
 	if ok:
-		tap.call()
-		ok = ps.place[0] == null and ps.touch_cell == target
+		ps.selected = -1
+		ps.touch_mode = true
+		# drag a card out onto the trailer: it lands where the finger lets go
+		# (the piece rides a little above the finger so it stays visible)
+		ps._on_card_down(0)
+		ps.press_pos = Vector2(-400, -400)
+		send.call("move", at - ps.DRAG_LIFT)
+		send.call("up", at - ps.DRAG_LIFT)
+		ok = ps.place[0] != null and ps.focus_piece == 0 and ps.selected == -1
 		ps._update_piece_bar()
 		var vr := Rect2(Vector2.ZERO, ps.get_viewport_rect().size)
 		ok = ok and ps.piece_bar.visible and vr.encloses(ps.piece_bar.get_rect())
-		print("SMOKE touch bar at %s" % str(ps.piece_bar.get_rect()))
-		tap.call()
+		print("SMOKE touch drag-out %s, bar at %s" % [str(ps.place[0]), str(ps.piece_bar.get_rect())])
+		# the floating Rotate turns it in place (or explains why it can't)
+		ps.rotate_placed(0)
 		ok = ok and ps.place[0] != null
+		# tapping a loaded piece shows its bar; dragging it off the trailer leaves it be
+		var here: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(ps.L.cells_of(ps.mov[0], ps.place[0])[0])))
+		ps.focus_piece = -1
+		send.call("down", here)
+		send.call("up", here)
+		ok = ok and ps.focus_piece == 0
+		var before: Dictionary = ps.place[0].duplicate()
+		send.call("down", here)
+		send.call("move", here + Vector2(0, 40))
+		send.call("up", Vector2(4, 4))
+		ok = ok and ps.place[0] == before and ps.selected == -1
+		# Clear all asks twice; Undo brings everything back
+		ps._clear_pressed()
+		ok = ok and ps.place[0] != null and ps.clear_armed
+		ps._clear_pressed()
+		ok = ok and ps.place[0] == null
+		ps.undo()
+		ok = ok and ps.place[0] != null
+		print("SMOKE touch checks so far: %s" % ok)
 		# hints must work around the player's own (possibly wrong) placement
 		var n := 0
 		while n < 20 and ps.reveal_piece():

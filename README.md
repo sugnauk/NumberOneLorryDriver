@@ -15,7 +15,8 @@ Windows.
 * Pick cargo from the hold (click, or number keys), rotate it (**R**, right
   click on the board, or the Rotate button), and click or drag it onto the
   trailer. Right click or **Delete** returns a piece to the hold; **Z** undoes.
-  Rotate and Put back buttons also sit right under the crates in the hold.
+  Click a loaded crate for a Rotate / Put back bar beside it, or drag it to
+  move it. Undo and Clear all sit right under the crates in the hold.
 * Read the inspector's programme on the left. Press **Space** (Begin
   inspection) to run it.
 * During playback: pause, step forwards and back, change speed, restart, or
@@ -24,11 +25,13 @@ Windows.
 * Camera: **V** rotates the view, **T** toggles the top-down view, **+/-**
   zoom. **H** (or the Hint button) shows a clue, and if you're
   still stuck it can load one piece where it belongs; each press reveals one more.
-  Hinted pieces are locked in: undo and Unload all leave them be. Everything works with mouse, keyboard or touch.
-* On phones and tablets: tap a cargo card, tap the trailer to preview where it
-  goes, and tap the outline again to load it (or drag it straight on). A
-  small toolbar beside the outline rotates, loads or puts the piece back. Pinch to zoom and drag
-  with two fingers to pan. The layout rearranges itself for portrait screens.
+  Hinted pieces are locked in: undo and Clear all leave them be. Everything works with mouse, keyboard or touch.
+* On phones and tablets: drag a crate card onto the trailer and it lands where
+  you let go (it rides just above your finger so you can see it). A Rotate /
+  Put back bar then appears beside it; tap any loaded crate to bring the bar
+  back, or drag it to move it. Undo and Clear all (press twice) sit under the
+  crates. Pinch to zoom and drag with two fingers to pan. The layout
+  rearranges itself for portrait screens.
 
 The full rules and the exact order a turn is resolved in are in
 [docs/RULES.md](docs/RULES.md).

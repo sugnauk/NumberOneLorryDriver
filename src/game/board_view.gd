@@ -17,6 +17,7 @@ var fx_root: Node3D
 var trail_root: Node3D
 var ghost_root: Node3D
 var hover_mesh: MeshInstance3D
+var focus_root: Node3D
 var piece_nodes: Array = []      # per piece: Node3D
 var insp_nodes: Array = []       # per inspector: Node3D
 var seal_nodes := {}             # Vector2i -> Node3D
@@ -163,6 +164,8 @@ func build(level) -> void:
 	hover_mesh.material_override = _mat(Style.AMBER, 0.35, 0.6, true)
 	hover_mesh.visible = false
 	add_child(hover_mesh)
+	focus_root = Node3D.new()
+	add_child(focus_root)
 
 
 ## Middle of the trailer's load space (doors excluded, so an exit on one
@@ -839,6 +842,23 @@ func show_hover(c: Vector2i, layer := 0) -> void:
 		return
 	hover_mesh.visible = true
 	hover_mesh.position = Vector3(c.x, layer * LAYER_H + 0.03, c.y)
+
+
+## Glowing tiles on top of the loaded piece whose tools are showing.
+func show_focus(cells: Array, layer: int) -> void:
+	for c in focus_root.get_children():
+		c.queue_free()
+	if cells.is_empty():
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.9, 0.9)
+	var mat := _mat(Style.AMBER, 0.45, 0.6, true)
+	for c in cells:
+		var m := MeshInstance3D.new()
+		m.mesh = pm
+		m.material_override = mat
+		m.position = Vector3(c.x, (layer + 1) * LAYER_H + 0.03, c.y)
+		focus_root.add_child(m)
 
 
 func clear_ghost() -> void:

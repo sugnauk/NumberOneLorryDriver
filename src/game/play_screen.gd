@@ -77,8 +77,7 @@ var run_btn: Button
 var putback_btn: Button
 var rotate_btn: Button
 var hold_tools: HBoxContainer
-var piece_bar: PanelContainer       # floating tools beside a piece being placed by touch
-var unload_btn: Button
+var piece_bar: PanelContainer       # floating tools beside the piece just loaded
 var back_edit_btn: Button
 # layout pieces repositioned by _layout()
 var top_bar: HBoxContainer
@@ -98,7 +97,13 @@ var pinching := false
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var touch_mode := false            # last pointer input came from a touchscreen
-var touch_cell := Vector2i(-1, -1)  # where a touch tap last previewed the piece
+var focus_piece := -1              # loaded piece showing the floating Rotate / Put back bar
+var press_piece := -1              # loaded piece under a press that may become a drag
+var clear_armed := false           # Clear all waits for a second press
+var undo_btn: Button
+var clear_btn: Button
+var _focus_key := ""
+const DRAG_LIFT := Vector2(0, -70)  # touch drags hold the piece above the finger
 
 
 func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
@@ -237,13 +242,13 @@ func _build_ui() -> void:
 	hold_scroll.add_child(hold_grid)
 	# piece tools sit right under the crates, not across the screen
 	hold_tools = HBoxContainer.new()
-	hold_tools.add_theme_constant_override("separation", 8)
-	rotate_btn = Style.button("Rotate ⟳", func(): rotate_held(1), "Rotate the held piece (R or right-click on the trailer)")
-	rotate_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hold_tools.add_child(rotate_btn)
-	putback_btn = Style.button("Put back", func(): return_to_hold(selected), "Return the held piece to the hold (Delete)")
-	putback_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hold_tools.add_child(putback_btn)
+	hold_tools.add_theme_constant_override("separation", 6)
+	rotate_btn = Style.button("⟳ Rotate", func(): rotate_any(), "Rotate the held or last loaded piece (R, or right-click on the trailer)")
+	undo_btn = Style.button("↶ Undo", func(): undo(), "Undo the last change (Z)")
+	clear_btn = Style.button("Clear all", func(): _clear_pressed(), "Send every piece back to the hold (press twice)")
+	for b in [rotate_btn, undo_btn, clear_btn]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hold_tools.add_child(b)
 	rv.add_child(hold_tools)
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
@@ -276,9 +281,6 @@ func _build_ui() -> void:
 	edit_bar.add_theme_constant_override("h_separation", 8)
 	edit_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(edit_bar)
-	edit_bar.add_child(Style.button("Undo", func(): undo(), "Undo last change (Z)"))
-	unload_btn = Style.button("Unload all", func(): reset_all(), "Return every piece to the hold")
-	edit_bar.add_child(unload_btn)
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
 	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
 	run_btn.add_theme_color_override("font_color", Style.BG)
@@ -345,12 +347,12 @@ func _build_ui() -> void:
 	var pb := HBoxContainer.new()
 	pb.add_theme_constant_override("separation", 6)
 	piece_bar.add_child(pb)
-	pb.add_child(Style.button("⟳", func(): rotate_held(1), "Rotate", 52))
-	var load_btn := Style.button("Load ✓", func(): _touch_load(), "Load it here")
-	load_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 12))
-	load_btn.add_theme_color_override("font_color", Style.BG)
-	pb.add_child(load_btn)
-	pb.add_child(Style.button("✕", func(): return_to_hold(selected), "Put back", 52))
+	var rot_b := Style.button("⟳ Rotate", func(): rotate_placed(focus_piece), "Turn this piece where it stands (R)")
+	rot_b.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 12))
+	rot_b.add_theme_color_override("font_color", Style.BG)
+	pb.add_child(rot_b)
+	putback_btn = Style.button("✕ Put back", func(): return_to_hold(focus_piece), "Send this piece back to the hold (Delete)")
+	pb.add_child(putback_btn)
 	piece_bar.visible = false
 	add_child(piece_bar)
 	_refresh_goals(null)
@@ -407,7 +409,6 @@ func _do_layout() -> void:
 	_fit_goals()
 	run_btn.text = "  Inspect ▶  " if compact else "  Begin inspection  ▶"
 	back_edit_btn.text = "Edit" if compact else "Back to loading"
-	unload_btn.text = "Unload" if compact else "Unload all"
 	play_btn.custom_minimum_size.x = 76 if compact else 96
 	# action bars wrap onto two rows when the screen is too narrow for one
 	var bar_max := vp.x - 2 * m - 28
@@ -599,9 +600,7 @@ func _build_hold() -> void:
 
 
 func _refresh_hold() -> void:
-	if putback_btn:
-		putback_btn.disabled = selected < 0
-		rotate_btn.disabled = selected < 0
+	_refresh_tools()
 	for k in range(hold_cards.size()):
 		var card: Button = hold_cards[k]
 		var thumb = card.get_child(0)
@@ -618,7 +617,7 @@ func _refresh_hold() -> void:
 		var piece: Dictionary = L.pieces[mov[selected]]
 		info_label.text = "[b][color=#eef1ea]%s[/color][/b]\n%s\n[color=#6f7c86]%s[/color]" % [
 			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, ""),
-			"Tap the trailer, then tap the outline to load" if touch_mode else "Right-click or R rotates where you're pointing · Esc puts it back"]
+			"Tap the trailer to load it, or drag the card there" if touch_mode else "Right-click or R rotates where you're pointing · Esc puts it back"]
 	elif waiting > 0:
 		info_label.text = "%d piece%s still on the dock. Pick one up, then click a floor tile.\n[color=#6f7c86]Every piece must be loaded.[/color]" % [waiting, "" if waiting == 1 else "s"]
 	else:
@@ -961,6 +960,7 @@ func undo() -> void:
 	hand_rot = u.rot
 	_apply_hints()
 	selected = -1
+	focus_piece = -1
 	main.sfx("pickup")
 	_after_change()
 
@@ -987,9 +987,7 @@ func _after_change() -> void:
 func select_piece(k: int) -> void:
 	if mode != "edit" or _locked(k):
 		return
-	touch_cell = Vector2i(-1, -1)
-	if touch_mode:
-		hover = Vector2i(-1, -1)
+	focus_piece = -1
 	if selected == k:
 		selected = -1
 	else:
@@ -1010,6 +1008,84 @@ func rotate_held(step: int) -> void:
 	_update_ghost()
 
 
+## Rotate whatever the player is working with: the held piece, else the one
+## last loaded.
+func rotate_any() -> void:
+	if selected >= 0:
+		rotate_held(1)
+	elif focus_piece >= 0:
+		rotate_placed(focus_piece)
+
+
+## Turn a loaded piece where it stands. If it doesn't fit, try nudging it one
+## cell in each direction before giving up.
+func rotate_placed(k: int) -> bool:
+	if mode != "edit" or k < 0 or place[k] == null or _locked(k):
+		return false
+	var old: Dictionary = place[k]
+	var old_rot := int(old.rot)
+	var pivot := Vector2i(int(old.x), int(old.y)) + _anchor_offset(k, old_rot)
+	var keep_hand: int = hand_rot[k]
+	hand_rot[k] = posmod(old_rot + 1, 4)
+	selected = k            # so the piece doesn't count as its own support
+	var found = null
+	for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+			Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		var p := _place_for(k, pivot + d)
+		if can_place(k, p) == "":
+			found = p
+			break
+	selected = -1
+	if found == null:
+		hand_rot[k] = keep_hand
+		_msg("No room to turn it here. Drag it somewhere roomier.", Style.RED.lightened(0.2))
+		main.sfx("bump", 1.4, -8)
+		return false
+	_push_undo()
+	place[k] = found
+	focus_piece = k
+	edits += 1
+	main.sfx("rotate")
+	_after_change()
+	return true
+
+
+func _clear_pressed() -> void:
+	if not clear_armed:
+		clear_armed = true
+		_refresh_tools()
+		get_tree().create_timer(3.0).timeout.connect(func():
+			if clear_armed:
+				clear_armed = false
+				_refresh_tools())
+		return
+	clear_armed = false
+	reset_all()
+	_msg("Trailer cleared. Undo puts it all back.", Style.MUTED)
+
+
+func _refresh_tools() -> void:
+	if rotate_btn == null:
+		return
+	rotate_btn.disabled = selected < 0 and focus_piece < 0
+	undo_btn.disabled = undo_stack.is_empty()
+	var loose := false
+	for k in range(place.size()):
+		if place[k] != null and not hinted.has(k):
+			loose = true
+	clear_btn.disabled = not loose
+	if not loose:
+		clear_armed = false
+	clear_btn.text = "Really?" if clear_armed else "Clear all"
+	var red := Style.flat(Style.RED.darkened(0.35), 8, 2, Style.RED, 10)
+	if clear_armed:
+		clear_btn.add_theme_stylebox_override("normal", red)
+		clear_btn.add_theme_stylebox_override("hover", red)
+	else:
+		clear_btn.remove_theme_stylebox_override("normal")
+		clear_btn.remove_theme_stylebox_override("hover")
+
+
 func try_place(cell: Vector2i) -> bool:
 	if selected < 0:
 		return false
@@ -1021,6 +1097,7 @@ func try_place(cell: Vector2i) -> bool:
 		return false
 	_push_undo()
 	place[selected] = p
+	focus_piece = selected
 	edits += 1
 	var kind: String = L.pieces[mov[selected]].kind
 	main.sfx("place_metal" if kind in ["crystal", "wheel", "clock"] else "place_wood", randf_range(0.92, 1.08))
@@ -1060,6 +1137,8 @@ func return_to_hold(k: int) -> void:
 		return
 	_push_undo()
 	place[k] = null
+	if focus_piece == k:
+		focus_piece = -1
 	if selected == k:
 		selected = -1
 	main.sfx("pickup")
@@ -1182,27 +1261,23 @@ func _sound_for(snap: Dictionary) -> void:
 			main.sfx(name, randf_range(0.95, 1.05))
 
 
-func _touch_load() -> void:
-	if touch_cell.x >= 0 and try_place(touch_cell):
-		touch_cell = Vector2i(-1, -1)
-
-
-## Keep the touch tool bar just above the piece outline being positioned.
+## Keep the floating Rotate / Put back bar just above the piece last loaded.
 func _update_piece_bar() -> void:
 	if piece_bar == null:
 		return
-	var show := mode == "edit" and touch_mode and selected >= 0 and touch_cell.x >= 0 and not result_panel.visible
+	var show := mode == "edit" and focus_piece >= 0 and focus_piece < place.size() \
+		and place[focus_piece] != null and selected < 0 and not dragging \
+		and not pinching and not result_panel.visible and not hinted.has(focus_piece)
 	if show:
-		var cells: Array = L.cells_of(mov[selected], _place_for(selected, touch_cell))
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
-		for c in cells:
-			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c)))
+		for c in L.cells_of(mov[focus_piece], place[focus_piece]):
+			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c, int(place[focus_piece].layer))))
 			lo = lo.min(p)
 			hi = hi.max(p)
 		var sz := piece_bar.get_combined_minimum_size()
 		var vp := get_viewport_rect().size
-		var at := Vector2((lo.x + hi.x) * 0.5 - sz.x * 0.5, lo.y - sz.y - 34)
+		var at := Vector2((lo.x + hi.x) * 0.5 - sz.x * 0.5, lo.y - sz.y - 40)
 		if at.y < 8:
 			at.y = hi.y + 34       # no room above: go below the piece
 		at.x = clampf(at.x, 8, vp.x - sz.x - 8)
@@ -1210,6 +1285,10 @@ func _update_piece_bar() -> void:
 		piece_bar.position = at
 		piece_bar.size = sz
 	piece_bar.visible = show
+	var key := str(focus_piece, place[focus_piece]) if show else ""
+	if key != _focus_key:
+		_focus_key = key
+		board.show_focus(L.cells_of(mov[focus_piece], place[focus_piece]) if show else [], int(place[focus_piece].layer) if show else 0)
 
 
 func _process(delta: float) -> void:
@@ -1398,16 +1477,39 @@ func _input(event: InputEvent) -> void:
 		return
 	if pinching and (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
-	# finish drags that started on a hold card even if released over the board
-	if dragging and event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var c: Vector2i = board.pick(rig.cam, event.position, _full_place())
+	var left_up: bool = event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	# a press on a loaded piece becomes a drag once it moves
+	if press_piece >= 0 and event is InputEventMouseMotion and event.position.distance_to(press_pos) > 12.0:
+		var k := press_piece
+		press_piece = -1
+		select_piece(k)
+		if selected == k:
+			dragging = true
+			drag_from_board = true
+	if press_piece >= 0 and left_up:
+		if hinted.has(press_piece):
+			_locked(press_piece)
+			focus_piece = -1
+		else:
+			focus_piece = press_piece
+			_refresh_tools()
+		press_piece = -1
+		return
+	# finish drags (from a hold card or the board) wherever they are released
+	if dragging and left_up:
+		var at: Vector2 = event.position + (DRAG_LIFT if touch_mode else Vector2.ZERO)
+		var c: Vector2i = board.pick(rig.cam, at, _full_place())
 		var moved: bool = event.position.distance_to(press_pos) > 12.0
 		dragging = false
-		if moved and c.x >= 0 and selected >= 0 and mode == "edit":
-			try_place(c)
+		if moved and selected >= 0 and mode == "edit":
+			if c.x < 0 or not try_place(c):
+				# dropped off the trailer or somewhere it can't go: nothing changes
+				selected = -1
+				_show_edit_board()
+				_refresh_hold()
 			get_viewport().set_input_as_handled()
 	elif dragging and event is InputEventMouseMotion:
-		_on_motion(event.position)
+		_on_motion(event.position + (DRAG_LIFT if touch_mode else Vector2.ZERO))
 
 
 func _on_motion(pos: Vector2) -> void:
@@ -1441,31 +1543,14 @@ func _on_button(e: InputEventMouseButton) -> void:
 		press_pos = e.position
 		press_cell = c
 		if selected >= 0:
-			if c.x < 0:
-				return
-			if touch_mode and not _in_touch_ghost(c):
-				touch_cell = c
-				hover = c
-				_update_ghost()
-				_msg("Tap the outline again to load it here", Style.MUTED)
-				return
-			try_place(touch_cell if touch_mode else c)
-			touch_cell = Vector2i(-1, -1)
+			if c.x >= 0:
+				try_place(c)
 			return
-		var k := piece_at_cell(c)
-		if k >= 0:
-			# pick up a loaded piece; dragging it moves it
-			select_piece(k)
-			if selected != k:
-				return
-			dragging = true
-			drag_from_board = true
-
-
-func _in_touch_ghost(c: Vector2i) -> bool:
-	if touch_cell.x < 0 or selected < 0:
-		return false
-	return L.cells_of(mov[selected], _place_for(selected, touch_cell)).has(c)
+		# a loaded piece: a tap shows its Rotate / Put back bar, a drag moves it
+		press_piece = piece_at_cell(c)
+		if press_piece < 0 and focus_piece >= 0:
+			focus_piece = -1
+			_refresh_tools()
 
 
 func _on_key(e: InputEventKey) -> void:
@@ -1473,7 +1558,10 @@ func _on_key(e: InputEventKey) -> void:
 	if mode == "edit":
 		match k:
 			KEY_R, KEY_E:
-				rotate_held(-1 if e.shift_pressed else 1)
+				if selected >= 0:
+					rotate_held(-1 if e.shift_pressed else 1)
+				else:
+					rotate_placed(focus_piece)
 			KEY_Q:
 				rotate_held(-1)
 			KEY_Z:
@@ -1491,6 +1579,8 @@ func _on_key(e: InputEventKey) -> void:
 			KEY_DELETE, KEY_BACKSPACE:
 				if selected >= 0:
 					return_to_hold(selected)
+				elif focus_piece >= 0:
+					return_to_hold(focus_piece)
 				elif hover.x >= 0:
 					return_to_hold(piece_at_cell(hover))
 			KEY_TAB:

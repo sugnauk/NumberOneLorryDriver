@@ -1,0 +1,169 @@
+extends RefCounted
+## Themed lorries and recognisable cargo. Each level's lorry has a theme (a
+## house move, a band on tour, a garden centre) and every plain crate in it is
+## shown as a real object from that theme, chosen by its footprint. Repeats of
+## a shape in one level take different objects where possible.
+## Presentation only: the simulation still sees a plain crate.
+## Models are built by tools/blender/build_cargo.py on the canonical
+## footprints in FOOTPRINTS; a piece is matched to one by turning or
+## mirroring it.
+
+const MODELS := "res://assets/models/cargo/"
+
+const THEMES := {
+	"removals": "House move",
+	"music": "Band on tour",
+	"garden": "Garden centre",
+}
+const THEME_ORDER := ["removals", "music", "garden"]
+
+# canonical footprints, grid cells (x right, y down)
+const FOOTPRINTS := {
+	"1": [Vector2i(0, 0)],
+	"I2": [Vector2i(0, 0), Vector2i(1, 0)],
+	"I3": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)],
+	"L3": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)],
+	"I4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)],
+	"L4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1)],
+	"T4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)],
+	"O4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
+	"S4": [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1)],
+}
+
+# id -> [name, theme, footprint, card colour]
+const OBJECTS := {
+	"armchair": ["Armchair", "removals", "1", Color("#c9a24a")],
+	"washer": ["Washing machine", "removals", "1", Color("#e8e6e0")],
+	"fridge": ["Retro fridge", "removals", "1", Color("#e9e4d6")],
+	"wardrobe": ["Wardrobe", "removals", "I2", Color("#9a6a3c")],
+	"bathtub": ["Roll-top bath", "removals", "I2", Color("#f1efe8")],
+	"sofa": ["Three-seater sofa", "removals", "I3", Color("#4f8580")],
+	"bookcase": ["Bookcase", "removals", "I3", Color("#9a6a3c")],
+	"corner_sofa": ["Corner sofa", "removals", "L3", Color("#c46a3c")],
+	"desk": ["Corner desk", "removals", "L3", Color("#c9a26b")],
+	"dining_table": ["Dining table", "removals", "I4", Color("#9a6a3c")],
+	"rolled_rug": ["Rolled-up rug", "removals", "I4", Color("#a5523f")],
+	"kitchen": ["Fitted kitchen", "removals", "L4", Color("#6f8f5a")],
+	"double_bed": ["Double bed", "removals", "O4", Color("#5f7896")],
+	"round_table": ["Round table", "removals", "O4", Color("#9a6a3c")],
+	"amp": ["Guitar amp", "music", "1", Color("#3a3d44")],
+	"kick_drum": ["Bass drum", "music", "1", Color("#c0392b")],
+	"guitar_case": ["Electric guitar", "music", "I2", Color("#d9473f")],
+	"keyboard": ["Synth keyboard", "music", "I2", Color("#3a3d44")],
+	"speaker_stack": ["PA speakers", "music", "I3", Color("#3a3d44")],
+	"double_bass": ["Double bass", "music", "I3", Color("#b8622a")],
+	"dj_booth": ["DJ decks", "music", "L3", Color("#c8ccd2")],
+	"light_truss": ["Lighting rig", "music", "I4", Color("#c8ccd2")],
+	"piano": ["Grand piano", "music", "L4", Color("#2a2b30")],
+	"drum_kit": ["Drum kit", "music", "T4", Color("#2f4f9a")],
+	"mixing_desk": ["Mixing desk", "music", "O4", Color("#3a3d44")],
+	"gnome": ["Garden gnome", "garden", "1", Color("#d9473f")],
+	"potted_palm": ["Potted palm", "garden", "1", Color("#4f9a46")],
+	"garden_bench": ["Garden bench", "garden", "I2", Color("#b8834a")],
+	"wheelbarrow": ["Wheelbarrow", "garden", "I2", Color("#4a8a4a")],
+	"tulip_planter": ["Tulip planter", "garden", "I3", Color("#e87ab0")],
+	"sun_lounger": ["Sun lounger", "garden", "I3", Color("#3f7fd0")],
+	"l_planter": ["Veg patch", "garden", "L3", Color("#b5653f")],
+	"canoe": ["Canoe", "garden", "I4", Color("#e07a2a")],
+	"ladder": ["Ladder", "garden", "I4", Color("#c8ccd2")],
+	"trampoline": ["Trampoline", "garden", "O4", Color("#3f7fd0")],
+	"hot_tub": ["Hot tub", "garden", "O4", Color("#5fc4d8")],
+	"hedge": ["Topiary hedge", "garden", "S4", Color("#4f9a46")],
+	"slide": ["Playground slide", "garden", "S4", Color("#d9473f")],
+}
+
+const BOXES := ["boxes_a", "boxes_b", "boxes_c"]
+const BOXES_NAME := "Boxed goods"
+const BOXES_COLOR := Color("#bf9563")
+
+
+static func theme_of(L) -> String:
+	return THEME_ORDER[absi(hash(str(L.id) + "theme")) % THEME_ORDER.size()]
+
+
+static func _norm(cells: Array) -> Array:
+	var mn := Vector2i(999, 999)
+	for c in cells:
+		mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.y))
+	var out := []
+	for c in cells:
+		out.append(c - mn)
+	out.sort_custom(func(a, b): return a.x < b.x or (a.x == b.x and a.y < b.y))
+	return out
+
+
+## The 8 ways to turn or mirror a cell: [xx, xy, yx, yy] for (x, y) -> (xx*x + xy*y, yx*x + yy*y).
+const SYMS := [[1, 0, 0, 1], [0, -1, 1, 0], [-1, 0, 0, -1], [0, 1, -1, 0],
+	[-1, 0, 0, 1], [0, 1, 1, 0], [1, 0, 0, -1], [0, -1, -1, 0]]
+
+
+## How to place a footprint's model onto these cells: {fam, sym, offset}, or {} if no footprint fits.
+static func fit(cells: Array) -> Dictionary:
+	var target := _norm(cells)
+	var tmin := Vector2i(999, 999)
+	for c in cells:
+		tmin = Vector2i(mini(tmin.x, c.x), mini(tmin.y, c.y))
+	for fam in FOOTPRINTS:
+		var fp: Array = FOOTPRINTS[fam]
+		if fp.size() != cells.size():
+			continue
+		for s in SYMS:
+			var moved := []
+			for c in fp:
+				moved.append(Vector2i(s[0] * c.x + s[1] * c.y, s[2] * c.x + s[3] * c.y))
+			var mmin := Vector2i(999, 999)
+			for c in moved:
+				mmin = Vector2i(mini(mmin.x, c.x), mini(mmin.y, c.y))
+			if _norm(moved) == target:
+				return {"fam": fam, "sym": s, "offset": tmin - mmin}
+	return {}
+
+
+## Transform that puts a footprint model (built on canonical cells) onto the piece's cells.
+static func model_transform(f: Dictionary) -> Transform3D:
+	var s: Array = f.sym
+	# grid x -> world x, grid y -> world z
+	var basis := Basis(Vector3(s[0], 0, s[2]), Vector3(0, 1, 0), Vector3(s[1], 0, s[3]))
+	return Transform3D(basis, Vector3(f.offset.x, 0, f.offset.y))
+
+
+## Per piece: {id, name, color, fit} for a recognisable object, {boxes: true, ...} for odd
+## shapes, or {} for pieces that keep their special look.
+static func assign(L) -> Array:
+	var theme := theme_of(L)
+	var out := []
+	var used := {}
+	var seed_: int = absi(hash(str(L.id)))
+	for i in range(L.pieces.size()):
+		var p: Dictionary = L.pieces[i]
+		if p.kind != "crate" or int(p.height) != 1:
+			out.append({})
+			continue
+		var f := fit(L.shapes[i][0])
+		var pick := ""
+		if not f.is_empty():
+			pick = _choose(f.fam, theme, used, seed_ + i)
+		if pick == "":
+			out.append({"boxes": true, "name": BOXES_NAME, "color": BOXES_COLOR})
+			continue
+		used[pick] = true
+		out.append({"id": pick, "name": OBJECTS[pick][0], "color": OBJECTS[pick][3], "fit": f})
+	return out
+
+
+static func _choose(fam: String, theme: String, used: Dictionary, seed_: int) -> String:
+	var own := []
+	var other := []
+	for id in OBJECTS:
+		if OBJECTS[id][2] != fam:
+			continue
+		if OBJECTS[id][1] == theme:
+			own.append(id)
+		else:
+			other.append(id)
+	for pool in [own, other]:
+		var fresh: Array = pool.filter(func(id): return not used.has(id))
+		if not fresh.is_empty():
+			return fresh[seed_ % fresh.size()]
+	var all_: Array = own + other
+	return all_[seed_ % all_.size()] if not all_.is_empty() else ""

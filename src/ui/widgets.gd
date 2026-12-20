@@ -94,6 +94,7 @@ class PieceThumb extends Control:
 	var placed := false
 	var selected := false
 	var cell := 16.0
+	var tint = null      # Color to draw with, or null for the kind's colour
 
 	func _init(lv, i: int) -> void:
 		level = lv
@@ -118,7 +119,7 @@ class PieceThumb extends Control:
 			mx = maxi(mx, v.x)
 			my = maxi(my, v.y)
 		var origin := (size - Vector2(mx + 1, my + 1) * cell) * 0.5
-		var col := Style.piece_color(piece, index).lightened(0.3)  # match the sunlit tops on the board
+		var col: Color = (tint if tint != null else Style.piece_color(piece, index)).lightened(0.3)  # match the sunlit tops on the board
 		if placed:
 			col = col.darkened(0.55)
 		for v in shape:

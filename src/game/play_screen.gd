@@ -5,6 +5,7 @@ extends Control
 const Level = preload("res://src/sim/level.gd")
 const Simulator = preload("res://src/sim/simulator.gd")
 const Style = preload("res://src/game/style.gd")
+const Cargo = preload("res://src/game/cargo.gd")
 const W = preload("res://src/ui/widgets.gd")
 const Flavour = preload("res://src/game/flavour.gd")
 
@@ -122,6 +123,10 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 	board.reduce_motion = bool(main.save.setting("reduce_motion", false))
 	board.night = int(L.chapter) == 10
 	board.build(L)
+	# show recognisable cargo by name in the hold and in messages
+	for i in range(L.pieces.size()):
+		if not board.objects[i].is_empty():
+			L.pieces[i].label = board.objects[i].name
 	rig.yaw_index = 0
 	rig.top_down = false
 	rig.frame(board.center(), L.w, L.h, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
@@ -538,6 +543,8 @@ func _size_cards(card: int) -> void:
 	var r := clampf(card * 0.42, 28.0, 40.0)
 	for c in hold_cards:
 		c.custom_minimum_size = Vector2(card, card)
+		if c.has_meta("name_lbl"):
+			(c.get_meta("name_lbl") as Label).visible = card >= 64
 		if c.has_meta("rot_btn"):
 			var rb: Button = c.get_meta("rot_btn")
 			rb.offset_left = -r - 2
@@ -565,7 +572,8 @@ func _fit_size(aspect: float) -> float:
 func _subtitle() -> String:
 	if playtest:
 		return "WORKSHOP PLAYTEST"
-	return "CHAPTER %d · SHIPMENT %d" % [int(L.chapter), int(level_data.get("index_in_chapter", 1))]
+	return "CHAPTER %d · SHIPMENT %d · %s" % [int(L.chapter), int(level_data.get("index_in_chapter", 1)),
+		Cargo.THEMES[Cargo.theme_of(L)].to_upper()]
 
 
 func _build_programs(shift := 0) -> void:
@@ -624,7 +632,23 @@ func _build_hold() -> void:
 			(": " + L.pieces[i].label) if L.pieces[i].label != "" else "", Style.KIND_RULES.get(L.pieces[i].kind, "")]
 		var thumb := W.PieceThumb.new(L, i)
 		thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		thumb.tint = board.piece_col(i)
 		card.add_child(thumb)
+		if not board.objects[i].is_empty():
+			var nm := Style.label(board.objects[i].name, 11, Style.INK)
+			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nm.clip_text = true
+			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nm.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			nm.offset_top = -16
+			nm.offset_left = 3
+			nm.offset_right = -3
+			nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+			nm.add_theme_constant_override("outline_size", 4)
+			card.add_child(nm)
+			card.set_meta("name_lbl", nm)
+			thumb.offset_bottom = -10
 		var num := Style.label(str(k + 1), 13, Style.MUTED)
 		num.position = Vector2(6, 2)
 		card.add_child(num)

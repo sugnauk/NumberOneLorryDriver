@@ -5,6 +5,7 @@ extends Node3D
 
 const Level = preload("res://src/sim/level.gd")
 const Style = preload("res://src/game/style.gd")
+const Cargo = preload("res://src/game/cargo.gd")
 
 const LAYER_H := 0.85
 const M := "res://assets/models/"
@@ -19,6 +20,7 @@ var ghost_root: Node3D
 var hover_mesh: MeshInstance3D
 var focus_root: Node3D
 var piece_nodes: Array = []      # per piece: Node3D
+var objects: Array = []          # per piece: Cargo.assign() entry ({} = special look)
 var insp_nodes: Array = []       # per inspector: Node3D
 var seal_nodes := {}             # Vector2i -> Node3D
 var gate_nodes := {}             # Vector2i -> Node3D (bars)
@@ -32,6 +34,10 @@ var selected_piece := -1
 var night := false
 var reduce_motion := false
 var _time := 0.0
+
+
+func _cargo_model(name: String) -> Node3D:
+	return _model("cargo/" + name)
 
 
 func _model(name: String) -> Node3D:
@@ -134,6 +140,7 @@ static func cell_pos(c: Vector2i, layer := 0, floor_h := 0) -> Vector3:
 
 func build(level) -> void:
 	L = level
+	objects = Cargo.assign(L)
 	for c in get_children():
 		c.queue_free()
 	piece_nodes.clear()
@@ -504,15 +511,39 @@ func _build_pieces() -> void:
 		n.visible = false
 
 
+## Colour of a piece: its object's colour, else the usual crate tint.
+func piece_col(i: int) -> Color:
+	if i < objects.size() and not objects[i].is_empty():
+		return objects[i].color
+	return Style.piece_color(L.pieces[i], i)
+
+
 func _make_piece(i: int, ghost := false) -> Node3D:
 	var piece: Dictionary = L.pieces[i]
 	var root := Node3D.new()
 	root.name = "piece_%d" % i
-	var color := Style.piece_color(piece, i)
+	var color := piece_col(i)
 	var cells: Array = L.shapes[i][0]
 	var body := Node3D.new()
 	body.name = "body"
 	root.add_child(body)
+	var obj: Dictionary = objects[i] if i < objects.size() else {}
+	if not obj.is_empty():
+		if obj.has("id"):
+			var m := _cargo_model(obj.id)
+			m.transform = Cargo.model_transform(obj.fit)
+			body.add_child(m)
+		else:
+			# odd shapes: cartons on a pallet in every cell
+			for off in cells:
+				var b := _cargo_model(Cargo.BOXES[absi(off.x * 7 + off.y * 3 + i) % Cargo.BOXES.size()])
+				b.position = Vector3(off.x, 0, off.y)
+				b.rotation.y = PI / 2 * ((off.x + off.y + i) % 4)
+				body.add_child(b)
+		if ghost:
+			_override_all(root, _mat(color, 0.45, 0.4))
+			_shadows(root, false)
+		return root
 	var cellset := {}
 	for off in cells:
 		cellset[off] = true
@@ -780,7 +811,7 @@ func _set_ghostly(i: int, ghost: bool) -> void:
 		return
 	body.set_meta("look", want)
 	if ghost:
-		_override_all(body, _mat(Style.piece_color(L.pieces[i], i), 0.28, 0.3))
+		_override_all(body, _mat(piece_col(i), 0.28, 0.3))
 		_shadows(body, false)
 	else:
 		_override_all(body, null)

@@ -65,6 +65,13 @@ PALETTE = {
     "cream": (0.97, 0.94, 0.86),
     "blush": (0.95, 0.60, 0.55),
     "medal_blue": (0.20, 0.35, 0.75),
+    "brick": (0.62, 0.30, 0.22),
+    "brick_dark": (0.48, 0.22, 0.17),
+    "mortar": (0.72, 0.68, 0.62),
+    "roof": (0.34, 0.37, 0.40),
+    "door_grey": (0.62, 0.65, 0.68),
+    "hut_green": (0.22, 0.42, 0.32),
+    "window": (0.95, 0.82, 0.45),
 }
 
 _materials = {}
@@ -232,8 +239,7 @@ def build_crate():
     for ax in range(4):
         ang = ax * math.pi / 2
         dx, dy = math.cos(ang), math.sin(ang)
-        o = box((0.02, s * 0.70, hgt * 0.66), (dx * (s / 2 + 0.006), dy * (s / 2 + 0.006), hgt / 2), panel)
-        o.rotation_euler = (0, 0, ang)
+        o = spin(box((0.02, s * 0.70, hgt * 0.66), (dx * (s / 2 + 0.006), dy * (s / 2 + 0.006), hgt / 2), panel), (0, 0, ang))
     # dark corner battens
     for cx in (-1, 1):
         for cy in (-1, 1):
@@ -551,8 +557,7 @@ def inspector_body(coat, trim, skin="skin", buttons="brass"):
     smooth_sides(cyl(0.15, 0.14, (0, 0, 0.13), brass, verts=24))
     for i in range(14):
         a = i * math.tau / 14
-        o = box((0.03, 0.025, 0.12), (math.cos(a) * 0.155, math.sin(a) * 0.155, 0.13), brass)
-        o.rotation_euler = (0, 0, a)
+        o = spin(box((0.03, 0.025, 0.12), (math.cos(a) * 0.155, math.sin(a) * 0.155, 0.13), brass), (0, 0, a))
     # shoes peeking out under the coat
     for cy in (-1, 1):
         box((0.15, 0.085, 0.05), (0.05, cy * 0.075, 0.225), mat("black", rough=0.3), bevel=0.02)
@@ -766,12 +771,106 @@ def build_dog():
     export("inspector_dog", smooth=None)
 
 
+def spin(o, euler, pivot=None):
+    """Rotate a part's mesh about its own centre (parts have their position baked in)."""
+    from mathutils import Euler, Matrix, Vector
+    vs = [v.co for v in o.data.vertices]
+    if pivot is None:
+        lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+        hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+        pivot = (lo + hi) / 2
+    pivot = Vector(pivot)
+    o.data.transform(Matrix.Translation(pivot) @ Euler(euler).to_matrix().to_4x4() @ Matrix.Translation(-pivot))
+    return o
+
+
+def text(body, size, loc, material, rot=(math.pi / 2, 0, 0), extrude=0.01, align="CENTER"):
+    """Flat lettering, converted to a mesh. Default faces -Y (towards the camera side)."""
+    bpy.ops.object.text_add(location=loc, rotation=rot)
+    t = bpy.context.active_object
+    t.data.body = body
+    t.data.size = size
+    t.data.extrude = extrude
+    t.data.align_x = align
+    t.data.align_y = "CENTER"
+    bpy.ops.object.convert(target="MESH")
+    return assign(bpy.context.active_object, material)
+
+
+def build_warehouse():
+    """Brick depot warehouse: three numbered roller-door bays, lamps, downpipes, corrugated roof.
+    Front faces -Y (Godot +Z); origin at the middle of the front wall, on the ground."""
+    reset(fine=True)
+    W, D, H = 17.0, 5.0, 3.6
+    box((W, D, H), (0, D / 2, H / 2), mat("brick", rough=0.95))
+    for k in range(int(H / 0.25)):                                       # brick courses
+        z = 0.25 + k * 0.25
+        box((W + 0.02, 0.02, 0.025), (0, -0.002, z), mat("mortar", rough=0.95))
+    box((W + 0.3, 0.3, 0.3), (0, 0.0, H + 0.05), mat("brick_dark"))      # parapet
+    box((W + 0.1, 0.12, 0.5), (0, -0.04, 0.25), mat("brick_dark"))       # plinth
+    for i in range(int(W / 0.5)):                                         # corrugated roof, sloping back
+        x = -W / 2 + 0.25 + i * 0.5
+        o = spin(box((0.26, D + 0.4, 0.06), (x, D / 2, H + 0.45), mat("roof", rough=0.5, metal=0.5)), (-0.18, 0, 0))
+        o = spin(box((0.26, D + 0.4, 0.04), (x + 0.25, D / 2, H + 0.42), mat("roof", rough=0.5, metal=0.5)), (-0.18, 0, 0))
+    for n, x in ((1, -5.0), (2, 0.0), (3, 5.0)):
+        box((3.4, 0.2, 2.9), (x, -0.06, 1.45), mat("steel_dark"))         # door frame
+        box((3.0, 0.1, 2.7), (x, -0.1, 1.35), mat("door_grey", rough=0.5, metal=0.4))
+        for k in range(14):                                               # slats
+            box((3.0, 0.03, 0.03), (x, -0.16, 0.15 + k * 0.19), mat("roof"))
+        box((3.0, 0.08, 0.3), (x, -0.13, 2.85), mat("steel_dark"))       # roller box
+        box((3.6, 0.15, 0.12), (x, -0.08, 0.06), mat("yellow_paint"))     # kerb paint
+        # yellow bay number board
+        box((0.7, 0.06, 0.7), (x, -0.2, 3.25), mat("yellow_paint"))
+        text(str(n), 0.6, (x, -0.24, 3.25), mat("black"))
+        # wall lamp over each bay
+        box((0.5, 0.3, 0.12), (x + 1.9, -0.18, 3.1), mat("steel_dark"))
+        box((0.42, 0.06, 0.06), (x + 1.9, -0.33, 3.04), mat("window", emit=3.0))
+        # buffers
+        for s in (-1, 1):
+            box((0.25, 0.2, 0.45), (x + s * 1.85, -0.12, 0.6), mat("rubber"))
+    for x in (-7.8, -2.5, 2.5, 7.8):                                       # downpipes
+        cyl(0.07, H, (x, -0.1, H / 2), mat("black"), verts=8)
+        box((0.25, 0.2, 0.15), (x, -0.08, H - 0.05), mat("black"))
+    for x in (-7.2, 7.2):                                                  # lit windows high up
+        box((1.0, 0.08, 0.7), (x, -0.04, 2.6), mat("window", emit=1.5))
+        for k in range(3):
+            box((0.03, 0.1, 0.7), (x - 0.33 + k * 0.33, -0.05, 2.6), mat("steel_dark"))
+    # depot sign
+    box((6.0, 0.1, 0.55), (0, -0.12, 3.95), mat("navy"))
+    text("MINISTRY OF CONTAINERS · DEPOT 7", 0.32, (0, -0.18, 3.95), mat("white"))
+    export("warehouse", smooth=None)
+
+
+def build_tea_hut():
+    """Green tea hut with a serving hatch, a TEA · 50p sign and a steaming urn. Front faces -Y."""
+    reset(fine=True)
+    box((2.0, 1.6, 2.0), (0, 0.8, 1.0), mat("hut_green", rough=0.7))
+    for k in range(10):                                                    # boards
+        box((2.02, 0.02, 0.02), (0, -0.002, 0.15 + k * 0.2), mat("green"))
+    o = spin(box((2.4, 2.0, 0.1), (0, 0.8, 2.15), mat("roof", rough=0.5, metal=0.4)), (-0.12, 0, 0))
+    box((1.2, 0.1, 0.6), (0.1, -0.02, 1.25), mat("window", emit=1.2))      # hatch, lit inside
+    box((1.4, 0.35, 0.06), (0.1, -0.15, 0.95), mat("wood"))                # counter
+    o = spin(box((1.4, 0.06, 0.5), (0.1, -0.25, 1.7), mat("cab_red")), (0.6, 0, 0))   # awning
+    for k in range(4):
+        o = spin(box((0.17, 0.065, 0.5), (-0.42 + k * 0.35, -0.255, 1.7), mat("white")), (0.6, 0, 0))
+    box((1.3, 0.06, 0.4), (0.1, -0.06, 2.45), mat("cream"))                # sign board
+    text("TEA · 50p", 0.26, (0.1, -0.1, 2.45), mat("cab_red"))
+    cyl(0.13, 0.32, (-0.25, -0.1, 1.14), mat("chrome", metal=0.9, rough=0.2), verts=16)   # urn
+    cyl(0.05, 0.08, (0.15, -0.15, 1.02), mat("white"), verts=12)          # mugs
+    cyl(0.05, 0.08, (0.35, -0.12, 1.02), mat("cab_red"), verts=12)
+    box((0.5, 0.3, 0.8), (-0.75, -0.2, 0.4), mat("wood_dark"))             # crate of milk by the door
+    for k in range(3):
+        cyl(0.05, 0.22, (-0.9 + k * 0.15, -0.2, 0.91), mat("white"), verts=10)
+    box((0.9, 0.1, 1.6), (-0.65, -0.01, 0.8), mat("wood_dark"))             # door
+    export("tea_hut", smooth=None)
+
+
 BUILDERS = [build_crate, build_pallet, build_parcel, build_crystal, build_wheels, build_arrow_sign, build_clock,
             build_floor_tile, build_wall_segment, build_wall_post, build_door, build_seal_pad, build_conveyor,
             build_turntable, build_plate, build_gate, build_gate_frame, build_deck, build_pad, build_cab,
             build_trailer_wheels, build_cone, build_bollard, build_dock, build_lamp, build_stack, build_forklift,
             build_rookie, build_jobsworth, build_perfectionist, build_veteran, build_manager, build_chief_algorithm,
-            build_dog]
+            build_dog, build_warehouse, build_tea_hut]
 
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

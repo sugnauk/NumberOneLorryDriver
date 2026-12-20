@@ -1060,6 +1060,83 @@ def slide():
     gcyl(1.0, 1.0, 0.25, 0.25, 0.3, red)                                          # corner bowl
 
 
+def dressing_table():
+    w = M("#e8dcc8", 0.4)
+    gbox(-0.45, -0.4, 2.45, 0.3, 0.5, 0.56, w, 0.01)                              # top
+    for x0, x1 in ((-0.45, 0.35), (1.65, 2.45)):                                  # drawer pedestals
+        gbox(x0, -0.4, x1, 0.3, 0.0, 0.5, w, 0.01)
+        for z in (0.12, 0.27, 0.42):
+            gbox(x0 + 0.05, 0.3, x1 - 0.05, 0.31, z - 0.06, z + 0.06, M("#dccfb8", 0.4))
+            gsph((x0 + x1) / 2, 0.32, z, 0.02, brass())
+    frame = gbox(0.5, -0.44, 1.5, -0.38, 0.56, 0.8, M(BRASS, 0.3, 0.8))           # mirror
+    gbox(0.56, -0.45, 1.44, -0.385, 0.6, 0.79, M("#c8d8e4", 0.05, 0.8))
+    for x, c in ((0.1, "#e87ab0"), (0.25, "#c55fa8"), (1.9, "#5cc8d8")):           # perfume bottles
+        gcyl(x, -0.15, 0.04, 0.56, 0.68, M(c, 0.1))
+        gsph(x, -0.15, 0.7, 0.025, M(BRASS, 0.3, 0.8))
+    gbox(1.95, -0.05, 2.3, 0.2, 0.56, 0.66, M("#8a1a2a", 0.6), 0.01)               # jewellery box
+    gbox(0.6, -0.1, 1.0, 0.15, 0.56, 0.57, M(WHITE))                               # hand mirror & comb
+    gcyl(1.0, 1.0, 0.25, 0.0, 0.06, M(WOOD_D))                                     # stool
+    for k in range(4):
+        a = k * math.tau / 4 + math.pi / 4
+        gcyl(1.0 + math.cos(a) * 0.18, 1.0 + math.sin(a) * 0.18, 0.025, 0.0, 0.4, M(BRASS, 0.3, 0.8))
+    gcyl(1.0, 1.0, 0.27, 0.38, 0.48, M("#e87ab0", 0.9))
+    gtorus(1.0, 1.0, 0.43, 0.27, 0.03, M("#c55fa8", 0.9))
+
+
+def bbq():
+    steel = M("#3a3d44", 0.35, 0.6)
+    for x in (0.0, 2.0):                                                          # side shelves
+        gbox(x - 0.42, -0.38, x + 0.42, 0.38, 0.5, 0.54, M("#b8834a", 0.6))
+        gbox(x - 0.4, -0.36, x + 0.4, 0.36, 0.0, 0.48, steel)
+        gbox(x - 0.38, 0.36, x + 0.38, 0.37, 0.05, 0.45, M("#2a2d33"))
+    gbox(0.55, -0.4, 1.45, 0.38, 0.0, 0.5, steel)                                  # cart
+    gprism(rounded_rect(0.52, -0.4, 1.48, 0.38, 0.1), 0.5, 0.62, M(BLACK, 0.4))   # firebox
+    lid = gcyl_x(0.52, 1.48, 0.0, 0.62, 0.38, M(BLACK, 0.3), 24)                  # domed lid
+    gbox(0.52, -0.4, 1.48, 0.4, 0.42, 0.62, M(BLACK, 0.3))
+    gbox(0.8, 0.38, 1.2, 0.45, 0.78, 0.8, chrome())                               # handle
+    gcyl_y(0.37, 0.4, 1.0, 0.75, 0.04, M(WHITE, 0.3))                              # thermometer
+    for x in (0.7, 0.9, 1.1, 1.3):                                                 # control knobs
+        gcyl_y(0.38, 0.42, x, 0.45, 0.03, chrome())
+    # sausages and burger buns on the shelves, tongs and sauce
+    for k in range(4):
+        gcyl_x(-0.25, 0.1, -0.2 + k * 0.08, 0.57, 0.03, M("#a0522d", 0.5), 10)
+    for k in range(2):
+        gsph(1.8 + k * 0.25, -0.1, 0.58, 0.08, M("#d8a058", 0.6), (1, 1, 0.55))
+    gcyl(2.25, 0.2, 0.04, 0.54, 0.72, M("#c0392b", 0.3))
+    gbox(-0.3, 0.15, 0.3, 0.2, 0.54, 0.56, chrome())
+    gcyl(1.0, 1.0, 0.2, 0.0, 0.5, M("#c0392b", 0.35, 0.3))                         # gas bottle
+    gsph(1.0, 1.0, 0.5, 0.2, M("#c0392b", 0.35, 0.3), (1, 1, 0.5))
+    gcyl(1.0, 1.0, 0.05, 0.55, 0.65, chrome())
+    gbox(0.7, 1.25, 1.3, 1.4, 0.0, 0.3, M("#3f7fd0", 0.4), 0.02)                   # cool box
+    gbox(0.68, 1.23, 1.32, 1.42, 0.3, 0.34, M(WHITE, 0.4), 0.02)
+
+
+def stage_monitors():
+    for i in range(3):
+        x = i * 1.0
+        wedge = [(x - 0.42, -0.4), (x + 0.42, -0.4), (x + 0.42, 0.4), (x - 0.42, 0.4)]
+        o = gbox(x - 0.42, -0.38, x + 0.42, 0.38, 0.0, 0.3, M(BLACK, 0.8), 0.02)
+        g = gbox(x - 0.42, -0.4, x + 0.42, 0.25, 0.3, 0.5, M(BLACK, 0.8), 0.02)
+        spin(g, (-0.45, 0, 0))
+        grille = gbox(x - 0.36, -0.3, x + 0.36, 0.2, 0.5, 0.51, M("#2a2622", 0.95))
+        spin(grille, (-0.45, 0, 0))
+        move(grille, (0, 0.02, 0.0))
+        gtorus(x - 0.12, 0.0, 0.47, 0.13, 0.015, M("#4a4a50", 0.4))
+        gcyl(x + 0.22, 0.0, 0.05, 0.42, 0.47, M(CHROME, 0.3, 0.8))
+        gbox(x - 0.1, 0.35, x + 0.1, 0.39, 0.1, 0.18, M(WHITE))
+    gcyl(1.0, 1.0, 0.2, 0.0, 0.03, M(BLACK, 0.4))                                  # mic stand
+    gcyl(1.0, 1.0, 0.012, 0.03, 0.62, chrome())
+    boom = gbox(1.0, 0.98, 1.35, 1.02, 0.6, 0.63, chrome())
+    spin(boom, (0, 0.4, 0))
+    gcyl(1.32, 1.0, 0.03, 0.66, 0.74, M(BLACK, 0.3))
+    gsph(1.32, 1.0, 0.76, 0.04, M("#9aa3ab", 0.5, 0.5))
+    gbox(0.55, 1.15, 0.85, 1.42, 0.0, 0.004, M(WHITE, 0.9))                       # set list taped down
+    for k in range(5):
+        gbox(0.58, 1.18 + k * 0.045, 0.8, 1.2 + k * 0.045, 0.004, 0.006, M(BLACK))
+    gtorus(0.7, 0.75, 0.03, 0.15, 0.025, M(BLACK, 0.5))                           # cable coil
+    gtorus(0.7, 0.75, 0.08, 0.13, 0.025, M(BLACK, 0.5))
+
+
 # ---------------------------------------------------------------------------
 # Generic: cartons on a pallet (one cell; used for odd shapes)
 # ---------------------------------------------------------------------------
@@ -1106,7 +1183,7 @@ OBJECTS = [armchair, washer, fridge, wardrobe, bathtub, sofa, bookcase, corner_s
            amp, kick_drum, guitar_case, keyboard, speaker_stack, double_bass, dj_booth, light_truss, piano,
            drum_kit, mixing_desk,
            gnome, potted_palm, garden_bench, wheelbarrow, tulip_planter, sun_lounger, l_planter, canoe, ladder,
-           trampoline, hot_tub, hedge, slide,
+           trampoline, hot_tub, hedge, slide, dressing_table, bbq, stage_monitors,
            boxes_a, boxes_b, boxes_c]
 
 

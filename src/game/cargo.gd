@@ -70,6 +70,9 @@ const OBJECTS := {
 	"hot_tub": ["Hot tub", "garden", "O4", Color("#5fc4d8")],
 	"hedge": ["Topiary hedge", "garden", "S4", Color("#4f9a46")],
 	"slide": ["Playground slide", "garden", "S4", Color("#d9473f")],
+	"dressing_table": ["Dressing table", "removals", "T4", Color("#e8dcc8")],
+	"bbq": ["Barbecue", "garden", "T4", Color("#3a3d44")],
+	"stage_monitors": ["Stage monitors", "music", "T4", Color("#3a3d44")],
 }
 
 const BOXES := ["boxes_a", "boxes_b", "boxes_c"]

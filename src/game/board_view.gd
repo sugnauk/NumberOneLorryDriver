@@ -290,9 +290,27 @@ func _build_depot() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(80, 80)
 	ground.mesh = pm
-	ground.material_override = _mat(Color("#2b2e31") if not night else Color("#15181c"))
+	var wet := raining()
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color("#2b2e31") if not night else Color("#15181c")
+	gm.roughness = 0.45 if wet else 0.9
+	gm.metallic = 0.15 if wet else 0.0
+	ground.material_override = gm
 	ground.position = Vector3(L.w * 0.5, -1.36, L.h * 0.5)
 	static_root.add_child(ground)
+	# the depot: brick warehouse with numbered bays behind, tea hut off to the right
+	var wh := _model("warehouse")
+	wh.position = Vector3(L.w * 0.5 - 4.0, -1.36, -5.6)
+	wh.rotation.y = 0.3
+	static_root.add_child(wh)
+	var hut := _model("tea_hut")
+	hut.position = Vector3(-6.0, -1.36, 0.5)
+	hut.rotation.y = 0.9
+	static_root.add_child(hut)
+	if wet:
+		_build_puddles()
+		if not reduce_motion:
+			_build_rain()
 	# painted bay lines
 	for i in range(-1, 3):
 		var line := MeshInstance3D.new()
@@ -317,6 +335,67 @@ func _build_depot() -> void:
 		n.position = p[1]
 		n.rotation.y = rng.randf_range(-0.6, 0.6)
 		static_root.add_child(n)
+
+
+## Rain on two chapters in three (a British depot, after all).
+func raining() -> bool:
+	return int(L.chapter) % 3 != 0
+
+
+func _build_puddles() -> void:
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = Color("#3a4654") if not night else Color("#1c2430")
+	pm.roughness = 0.04
+	pm.metallic = 0.7
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(L.id) + "puddles")
+	var made := 0
+	var tries := 0
+	while made < 9 and tries < 80:
+		tries += 1
+		var p := Vector3(rng.randf_range(-7.0, L.w + 9.0), -1.355, rng.randf_range(-3.2, L.h + 6.0))
+		# keep puddles off the trailer and its shadow so the puzzle stays clean
+		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -1.8 and p.z < L.h + 1.0:
+			continue
+		var d := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.0
+		cm.bottom_radius = 1.0
+		cm.height = 0.004
+		cm.radial_segments = 24
+		d.mesh = cm
+		d.material_override = pm
+		d.position = p
+		d.scale = Vector3(rng.randf_range(0.5, 1.4), 1, rng.randf_range(0.35, 0.9))
+		d.rotation.y = rng.randf_range(0, PI)
+		static_root.add_child(d)
+		made += 1
+
+
+func _build_rain() -> void:
+	var rain := CPUParticles3D.new()
+	rain.name = "rain"
+	rain.amount = 700
+	rain.lifetime = 0.9
+	rain.preprocess = 1.0
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(L.w * 0.5 + 9.0, 0.2, L.h * 0.5 + 8.0)
+	rain.position = Vector3(L.w * 0.5, 7.0, L.h * 0.5)
+	rain.direction = Vector3(0.12, -1, 0.05)
+	rain.spread = 2.0
+	rain.gravity = Vector3(0, -6, 0)
+	rain.initial_velocity_min = 9.0
+	rain.initial_velocity_max = 11.0
+	rain.local_coords = false
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.012, 0.32, 0.012)
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.albedo_color = Color(0.82, 0.88, 0.95, 0.35)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop.material = dm
+	rain.mesh = drop
+	fx_root.add_child(rain)
 
 
 func _build_tiles() -> void:

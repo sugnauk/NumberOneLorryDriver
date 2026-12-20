@@ -394,6 +394,7 @@ void fragment() {
 	var card_layer: Control
 	var tile := 76
 	var grey_mat: ShaderMaterial
+	var piece_of := {}      # id -> LedgerPiece on the page
 
 	static func _vbox(sep := 12) -> VBoxContainer:
 		var v := VBoxContainer.new()
@@ -526,22 +527,26 @@ void fragment() {
 		var path := "res://assets/ui/cargo/%s.png" % id
 		if ResourceLoader.exists(path):
 			pv.tex = load(path)
+		piece_of[id] = pv
 		pv.position = Vector2(lo) * tile
 		pv.size = Vector2(hi - lo + Vector2i.ONE) * tile
 		if n > 0:
 			pv.tooltip_text = "%s  ·  moved %d×" % [Cargo.OBJECTS[id][0], n]
 			pv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			pv.clicked.connect(func(): _open(id))
+			pv.clicked.connect(func(): _open(id, pv))
 		else:
 			pv.material = grey_mat
 			pv.tooltip_text = "Not transported yet"
 		return pv
 
-	func _open(id: String) -> void:
+	## Tap on a moved item: the screen darkens, the piece itself zooms up from the
+	## ledger to the middle and turns into its 3D model, stats underneath.
+	func _open(id: String, from: Control = null) -> void:
 		for c in card_layer.get_children():
 			c.queue_free()
 		card_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 		var vp := get_viewport_rect().size
+		var narrow := vp.x < 560
 		var dim := ColorRect.new()
 		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		dim.color = Color(0, 0, 0, 0.0)
@@ -549,62 +554,76 @@ void fragment() {
 			if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
 				_close())
 		card_layer.add_child(dim)
-		create_tween().tween_property(dim, "color:a", 0.72, 0.18)
 		var o: Array = Cargo.OBJECTS[id]
 		var col: Color = o[3]
-		var n: int = main.save.transported(id)
-		var w := minf(520.0, vp.x - 24.0)
-		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", Style.slab(Style.PANEL, 16, col.darkened(0.1), 14))
-		panel.custom_minimum_size.x = w
-		var v := _vbox(10)
-		panel.add_child(v)
-		# the model itself, on a turntable you can drag
+		var w := minf(560.0, vp.x - 24.0)
+		var v := _vbox(8)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.custom_minimum_size.x = w
 		var view := ModelView.new()
 		view.model_path = Cargo.MODELS + id + ".glb"
 		view.tint = col
-		view.custom_minimum_size = Vector2(w - 28, clampf(vp.y * 0.42, 220.0, 360.0))
+		view.custom_minimum_size = Vector2(w, clampf(vp.y * 0.46, 220.0, 420.0))
+		view.modulate.a = 0.0
 		v.add_child(view)
-		var hint := Style.label("Drag to turn", 13, Style.MUTED)
-		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(hint)
-		# name, then the stats
-		var title := HBoxContainer.new()
-		title.add_theme_constant_override("separation", 12)
-		var tv := _vbox(0)
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_child(Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 13, Style.AMBER, true, true))
-		var nm := Style.label(str(o[0]), 28, Style.INK, true, true)
+		var info := _vbox(8)
+		info.modulate.a = 0.0
+		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(info)
+		var th := Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 14, Style.AMBER, true, true)
+		th.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		info.add_child(th)
+		var nm := Style.label(str(o[0]), 30 if narrow else 36, Style.INK, true, true)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nm.custom_minimum_size.x = w - 120
-		tv.add_child(nm)
-		title.add_child(tv)
-		var fp := Footprint.new()
-		fp.cells = Cargo.FOOTPRINTS[o[2]]
-		fp.color = col
-		fp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		title.add_child(fp)
-		v.add_child(title)
+		nm.custom_minimum_size.x = w
+		info.add_child(nm)
 		var stats := GridContainer.new()
-		stats.columns = 2
-		stats.add_theme_constant_override("h_separation", 8)
-		stats.add_theme_constant_override("v_separation", 8)
+		stats.columns = 2 if narrow else 4
+		stats.add_theme_constant_override("h_separation", 10)
+		stats.add_theme_constant_override("v_separation", 12)
 		for st in _stats(id):
-			stats.add_child(_stat(st[0], st[1], (w - 36) / 2.0))
-		v.add_child(stats)
-		v.add_child(Style.button("Close", func(): _close()))
+			stats.add_child(_stat(st[0], st[1], (w - 10.0 * (stats.columns - 1)) / stats.columns))
+		info.add_child(stats)
+		var hint := Style.label("Drag to turn  ·  tap outside to close", 13, Style.MUTED)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		info.add_child(hint)
 		var c := CenterContainer.new()
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(panel)
+		c.add_child(v)
 		card_layer.add_child(c)
-		panel.pivot_offset = Vector2(w, 400) * 0.5
-		panel.scale = Vector2(0.92, 0.92)
-		panel.modulate.a = 0.0
-		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(panel, "scale", Vector2.ONE, 0.22)
-		tw.tween_property(panel, "modulate:a", 1.0, 0.15)
 		main.sfx("ui_click")
+		await get_tree().process_frame
+		if not is_instance_valid(view):
+			return
+		# the flying copy of the piece, from where it sits on the ledger to the model's spot
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(dim, "color:a", 0.88, 0.25)
+		var fly: Control = null
+		if from is LedgerPiece:
+			fly = (from as LedgerPiece).copy()
+			card_layer.add_child(fly)
+			fly.global_position = from.global_position
+			var target := view.get_global_rect()
+			var k := minf(target.size.x * 0.62 / fly.size.x, target.size.y * 0.62 / fly.size.y)
+			fly.pivot_offset = Vector2.ZERO
+			tw.tween_property(fly, "scale", Vector2(k, k), 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(fly, "global_position", target.get_center() - fly.size * k * 0.5, 0.38) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.chain().tween_property(fly, "modulate:a", 0.0, 0.25)
+			tw.parallel().tween_property(view, "modulate:a", 1.0, 0.25)
+			tw.parallel().tween_property(info, "modulate:a", 1.0, 0.3)
+			tw.chain().tween_callback(fly.queue_free)
+		else:
+			view.pivot_offset = view.size * 0.5
+			view.scale = Vector2(0.6, 0.6)
+			tw.tween_property(view, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(view, "modulate:a", 1.0, 0.25)
+			tw.tween_property(info, "modulate:a", 1.0, 0.3)
+
+	func open_id(id: String) -> void:
+		_open(id, piece_of.get(id))
 
 	## [value, caption] pairs for the card.
 	func _stats(id: String) -> Array:
@@ -630,22 +649,30 @@ void fragment() {
 		]
 
 	func _stat(value: String, caption: String, w: float) -> Control:
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Style.flat(Style.PANEL_2, 10, 0, Style.LINE, 10))
-		p.custom_minimum_size.x = w
 		var v := _vbox(0)
-		p.add_child(v)
-		v.add_child(Style.label(value, 24, Style.GREEN, true, true))
+		v.custom_minimum_size.x = w
+		var big := Style.label(value, 26, Style.GREEN, true, true)
+		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(big)
 		var cap := Style.label(caption, 13, Style.MUTED)
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cap.custom_minimum_size.x = w - 24
+		cap.custom_minimum_size.x = w
 		v.add_child(cap)
-		return p
+		return v
 
 	func _close() -> void:
-		for c in card_layer.get_children():
-			c.queue_free()
 		card_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var kids := card_layer.get_children()
+		if kids.is_empty():
+			return
+		var tw := create_tween().set_parallel(true)
+		for k in kids:
+			tw.tween_property(k, "modulate:a", 0.0, 0.16)
+		tw.chain().tween_callback(func():
+			for k in kids:
+				if is_instance_valid(k):
+					k.queue_free())
 
 
 ## A crate footprint drawn as little squares.
@@ -702,6 +729,20 @@ class LedgerPiece extends Control:
 
 	func _has(cell: Vector2i) -> bool:
 		return cells.has(cell)
+
+	## A look-alike for animations (no input).
+	func copy() -> LedgerPiece:
+		var p := LedgerPiece.new()
+		p.c = c
+		p.cells = cells
+		p.sym = sym
+		p.offset = offset
+		p.tex = tex
+		p.color = color
+		p.count = count
+		p.size = size
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return p
 
 	func _has_point(p: Vector2) -> bool:
 		return _has(Vector2i(floori(p.x / c), floori(p.y / c)))
@@ -802,8 +843,8 @@ class ModelView extends SubViewportContainer:
 			# a soft round plinth in the object's colour, just under it
 			var disc := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = radius * 1.05
-			cm.bottom_radius = radius * 1.1
+			cm.top_radius = radius * 0.92
+			cm.bottom_radius = radius * 0.96
 			cm.height = 0.06
 			cm.radial_segments = 48
 			disc.mesh = cm
@@ -836,7 +877,7 @@ class ModelView extends SubViewportContainer:
 		return out
 
 	func _place_camera() -> void:
-		var d := radius / tan(deg_to_rad(cam.fov * 0.5)) * 1.12
+		var d := radius / tan(deg_to_rad(cam.fov * 0.5)) * 1.4
 		var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
 		cam.position = dir * d
 		cam.look_at(Vector3.ZERO, Vector3.UP)

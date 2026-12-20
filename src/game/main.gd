@@ -76,7 +76,8 @@ func _ready() -> void:
 				k += 1
 		show_ledger()
 		if "--open" in args:
-			screen._open.call_deferred(args[args.find("--open") + 1])
+			var oid := args[args.find("--open") + 1]
+			get_tree().create_timer(1.0).timeout.connect(func(): screen.open_id(oid))
 	elif "--select" in args:
 		show_select(int(args[args.find("--select") + 1]))
 	else:

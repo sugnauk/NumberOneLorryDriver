@@ -282,8 +282,8 @@ func _build_ui() -> void:
 	edit_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(edit_bar)
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
-	run_btn.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 16))
-	run_btn.add_theme_color_override("font_color", Style.BG)
+	Style.chunky(run_btn, Style.AMBER, Style.BG, 12, 6, 18)
+	run_btn.add_theme_font_size_override("font_size", 22)
 	edit_bar.add_child(run_btn)
 	play_bar = HFlowContainer.new()
 	play_bar.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -312,7 +312,7 @@ func _build_ui() -> void:
 	bubble.offset_left = 16
 	bubble.offset_bottom = -110
 	bubble.offset_top = -200
-	bubble.add_theme_stylebox_override("panel", Style.flat(Color("#f4efe2"), 14, 0, Style.LINE, 16))
+	bubble.add_theme_stylebox_override("panel", Style.slab(Color("#f4efe2"), 16, Color("#c9bfa6"), 16))
 	bubble_label = Style.label("", 17, Style.BG)
 	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble_label.custom_minimum_size.x = 340
@@ -343,13 +343,12 @@ func _build_ui() -> void:
 	result_panel.visible = false
 	add_child(result_panel)
 	piece_bar = PanelContainer.new()
-	piece_bar.add_theme_stylebox_override("panel", Style.flat(Color(Style.PANEL, 0.95), 12, 1, Style.AMBER, 6))
+	piece_bar.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.97), 14, Style.AMBER, 8))
 	var pb := HBoxContainer.new()
 	pb.add_theme_constant_override("separation", 6)
 	piece_bar.add_child(pb)
 	var rot_b := Style.button("⟳ Rotate", func(): rotate_placed(focus_piece), "Turn this piece where it stands (R)")
-	rot_b.add_theme_stylebox_override("normal", Style.flat(Style.AMBER.darkened(0.15), 8, 1, Style.AMBER, 12))
-	rot_b.add_theme_color_override("font_color", Style.BG)
+	Style.chunky(rot_b, Style.AMBER, Style.BG)
 	pb.add_child(rot_b)
 	putback_btn = Style.button("✕ Put back", func(): return_to_hold(focus_piece), "Send this piece back to the hold (Delete)")
 	pb.add_child(putback_btn)
@@ -637,9 +636,7 @@ func _build_hold() -> void:
 			rb.focus_mode = Control.FOCUS_NONE
 			rb.tooltip_text = "Turn this piece before loading it (R while held)"
 			rb.add_theme_font_size_override("font_size", 18)
-			rb.add_theme_stylebox_override("normal", Style.flat(Color(Style.BG, 0.85), 8, 1, Style.AMBER, 2))
-			rb.add_theme_stylebox_override("hover", Style.flat(Style.AMBER.darkened(0.3), 8, 1, Style.AMBER, 2))
-			rb.add_theme_stylebox_override("pressed", Style.flat(Style.AMBER, 8, 1, Style.AMBER, 2))
+			Style.chunky(rb, Style.AMBER, Style.BG, 8, 3, 2)
 			rb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 			rb.pressed.connect(rotate_card.bind(k))
 			card.add_child(rb)
@@ -660,7 +657,11 @@ func _refresh_hold() -> void:
 		if card.has_meta("rot_btn"):
 			(card.get_meta("rot_btn") as Button).visible = place[k] == null or selected == k
 		var sel := selected == k
-		card.add_theme_stylebox_override("normal", Style.flat(Style.PANEL_2 if not sel else Style.AMBER.darkened(0.55), 10, 2 if sel else 1, Style.AMBER if sel else Style.LINE, 4))
+		var face := Style.PANEL_2.lightened(0.04) if not sel else Style.AMBER.darkened(0.5)
+		var edge := Style.AMBER if sel else Color(0, 0, 0, 0)
+		card.add_theme_stylebox_override("normal", Style.block(face, 12, 5, 4, sel, edge))
+		card.add_theme_stylebox_override("hover", Style.block(face.lightened(0.08), 12, 5, 4, sel, edge))
+		card.add_theme_stylebox_override("pressed", Style.block(face, 12, 5, 4, true, edge))
 	var waiting := 0
 	for p in place:
 		if p == null:
@@ -726,7 +727,7 @@ func _refresh_goals(snap) -> void:
 	chips.append(["Everyone out by turn %d" % L.turns, false, "All inspectors must leave through an EXIT door."])
 	for ch in chips:
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Style.flat(Style.GREEN.darkened(0.5) if ch[1] else Style.PANEL, 14, 1, Style.GREEN if ch[1] else Style.LINE, 10))
+		p.add_theme_stylebox_override("panel", Style.block(Style.GREEN.darkened(0.45) if ch[1] else Style.PANEL_2, 14, 3, 10))
 		p.tooltip_text = ch[2]
 		p.mouse_filter = Control.MOUSE_FILTER_PASS
 		p.add_child(Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true))
@@ -1158,13 +1159,7 @@ func _refresh_tools() -> void:
 	if not loose:
 		clear_armed = false
 	clear_btn.text = "Really?" if clear_armed else "Clear all"
-	var red := Style.flat(Style.RED.darkened(0.35), 8, 2, Style.RED, 10)
-	if clear_armed:
-		clear_btn.add_theme_stylebox_override("normal", red)
-		clear_btn.add_theme_stylebox_override("hover", red)
-	else:
-		clear_btn.remove_theme_stylebox_override("normal")
-		clear_btn.remove_theme_stylebox_override("hover")
+	Style.chunky(clear_btn, Style.RED.darkened(0.15) if clear_armed else Style.PANEL_2.lightened(0.04))
 
 
 func try_place(cell: Vector2i) -> bool:
@@ -1464,7 +1459,7 @@ func _finish() -> void:
 		main.sfx("fail")
 		failed_runs += 1
 		if failed_runs >= 4 and hint_btn:
-			hint_btn.add_theme_stylebox_override("normal", Style.flat(Style.CYAN.darkened(0.45), 8, 2, Style.CYAN, 12))
+			Style.chunky(hint_btn, Style.CYAN.darkened(0.25))
 		var ft := int(sim_result.fail_turn)
 		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
 			[["Show turn %d" % ft, func(): seek(maxi(0, ft - 1)); result_panel.visible = false],
@@ -1479,7 +1474,7 @@ func _show_result(title: String, body: String, buttons: Array, color: Color) -> 
 		c.queue_free()
 	for b in buttons:
 		result_buttons.add_child(Style.button(b[0], b[1]))
-	result_panel.add_theme_stylebox_override("panel", Style.flat(Color(Style.PANEL, 0.97), 16, 2, color, 24))
+	result_panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.98), 18, color, 24))
 	result_panel.visible = true
 
 

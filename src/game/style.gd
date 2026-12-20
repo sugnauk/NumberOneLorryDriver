@@ -97,6 +97,52 @@ static func flat(color: Color, radius := 8, border := 0, border_color := LINE, p
 	return s
 
 
+## A chunky, physical-looking block: a face sitting on a darker lip, with a
+## soft drop shadow. `down` is the pressed look: the face sinks onto the lip.
+static func block(face: Color, radius := 10, lip := 5, pad := 12, down := false, outline := Color(0, 0, 0, 0)) -> StyleBoxFlat:
+	var s := flat(face, radius, 0, face.darkened(0.45), pad)
+	var l := 1 if down else lip
+	s.border_width_bottom = l
+	s.border_color = face.darkened(0.45)
+	if outline.a > 0.0:
+		s.border_width_left = 2
+		s.border_width_right = 2
+		s.border_width_top = 2
+		s.border_color = outline
+	s.content_margin_bottom = pad * 0.6 + l
+	if down:
+		s.expand_margin_top = -float(lip - 1)
+		s.content_margin_top = pad * 0.6 + (lip - 1) * 0.5
+	s.shadow_color = Color(0, 0, 0, 0.35 if not down else 0.2)
+	s.shadow_size = 3 if not down else 1
+	s.shadow_offset = Vector2(0, 3 if not down else 1)
+	return s
+
+
+## Give a button the chunky press-down look in a face colour.
+static func chunky(b: Button, face: Color, ink := INK, radius := 10, lip := 5, pad := 12) -> void:
+	b.add_theme_stylebox_override("normal", block(face, radius, lip, pad))
+	b.add_theme_stylebox_override("hover", block(face.lightened(0.1), radius, lip, pad))
+	b.add_theme_stylebox_override("pressed", block(face.darkened(0.05), radius, lip, pad, true))
+	b.add_theme_stylebox_override("hover_pressed", block(face.darkened(0.05), radius, lip, pad, true))
+	b.add_theme_stylebox_override("disabled", block(face.darkened(0.45).lerp(PANEL, 0.6), radius, 2, pad))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, ink)
+	b.add_theme_color_override("font_disabled_color", Color(ink, 0.4))
+
+
+## Panel look: a rounded slab with a thick lower edge and a drop shadow.
+static func slab(color: Color, radius := 14, edge := LINE, pad := 14) -> StyleBoxFlat:
+	var s := flat(color, radius, 1, edge, pad)
+	s.border_width_bottom = 5
+	s.content_margin_bottom = pad * 0.6 + 5
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_size = 6
+	s.shadow_offset = Vector2(0, 4)
+	return s
+
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -109,27 +155,29 @@ static func theme() -> Theme:
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", BG)
 	t.set_color("font_disabled_color", "Button", Color(MUTED, 0.5))
-	t.set_font("font", "Button", font_bold)
-	t.set_font_size("font_size", "Button", 18)
-	t.set_stylebox("normal", "Button", flat(PANEL_2, 8, 1, LINE, 14))
-	t.set_stylebox("hover", "Button", flat(PANEL_2.lightened(0.12), 8, 1, AMBER, 14))
-	t.set_stylebox("pressed", "Button", flat(AMBER, 8, 1, AMBER, 14))
-	t.set_stylebox("disabled", "Button", flat(PANEL.darkened(0.1), 8, 1, PANEL_2, 14))
-	t.set_stylebox("focus", "Button", flat(Color(0, 0, 0, 0), 8, 2, CYAN, 14))
-	t.set_stylebox("panel", "PanelContainer", flat(Color(PANEL, 0.94), 12, 1, LINE, 14))
-	t.set_stylebox("panel", "Panel", flat(Color(PANEL, 0.94), 12, 1, LINE, 14))
+	t.set_font("font", "Button", font_display_bold)
+	t.set_font_size("font_size", "Button", 20)
+	t.set_color("font_hover_pressed_color", "Button", BG)
+	t.set_stylebox("normal", "Button", block(PANEL_2.lightened(0.04), 10, 5, 14))
+	t.set_stylebox("hover", "Button", block(PANEL_2.lightened(0.14), 10, 5, 14))
+	t.set_stylebox("pressed", "Button", block(AMBER, 10, 5, 14, true))
+	t.set_stylebox("hover_pressed", "Button", block(AMBER, 10, 5, 14, true))
+	t.set_stylebox("disabled", "Button", block(PANEL.darkened(0.1), 10, 2, 14))
+	t.set_stylebox("focus", "Button", flat(Color(0, 0, 0, 0), 10, 2, CYAN, 14))
+	t.set_stylebox("panel", "PanelContainer", slab(Color(PANEL, 0.96)))
+	t.set_stylebox("panel", "Panel", slab(Color(PANEL, 0.96)))
 	t.set_color("font_color", "CheckButton", INK)
 	t.set_font_size("font_size", "CheckButton", 18)
-	t.set_stylebox("slider", "HSlider", flat(PANEL_2, 4, 0, LINE, 2))
+	t.set_stylebox("slider", "HSlider", flat(BG, 6, 0, LINE, 4))
 	t.set_stylebox("grabber_area", "HSlider", flat(AMBER, 4, 0, LINE, 2))
 	t.set_stylebox("grabber_area_highlight", "HSlider", flat(AMBER.lightened(0.2), 4, 0, LINE, 2))
 	t.set_stylebox("normal", "LineEdit", flat(BG, 6, 1, LINE, 8))
 	t.set_stylebox("focus", "LineEdit", flat(BG, 6, 1, CYAN, 8))
 	t.set_stylebox("normal", "TextEdit", flat(BG, 6, 1, LINE, 8))
 	t.set_stylebox("panel", "PopupMenu", flat(PANEL, 8, 1, LINE, 8))
-	t.set_stylebox("normal", "OptionButton", flat(PANEL_2, 8, 1, LINE, 10))
-	t.set_stylebox("hover", "OptionButton", flat(PANEL_2.lightened(0.1), 8, 1, AMBER, 10))
-	t.set_stylebox("pressed", "OptionButton", flat(PANEL_2, 8, 1, AMBER, 10))
+	t.set_stylebox("normal", "OptionButton", block(PANEL_2, 10, 4, 10))
+	t.set_stylebox("hover", "OptionButton", block(PANEL_2.lightened(0.1), 10, 4, 10))
+	t.set_stylebox("pressed", "OptionButton", block(PANEL_2, 10, 4, 10, true))
 	t.set_stylebox("panel", "TooltipPanel", flat(Color("#0e1216"), 6, 1, AMBER, 8))
 	t.set_color("font_color", "TooltipLabel", INK)
 	t.set_font_size("font_size", "TooltipLabel", 16)
@@ -159,7 +207,7 @@ static func button(text: String, cb: Callable, tooltip := "", min_w := 0) -> But
 	b.focus_mode = Control.FOCUS_ALL
 	if min_w > 0:
 		b.custom_minimum_size.x = min_w
-	b.custom_minimum_size.y = 44
+	b.custom_minimum_size.y = 48
 	b.pressed.connect(cb)
 	b.pressed.connect(func():
 		var s = b.get_node_or_null("/root/Sfx")

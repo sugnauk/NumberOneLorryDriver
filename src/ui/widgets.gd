@@ -4,6 +4,7 @@ extends RefCounted
 
 const Style = preload("res://src/game/style.gd")
 const Level = preload("res://src/sim/level.gd")
+const Cargo = preload("res://src/game/cargo.gd")
 
 
 class InstrIcon extends Control:
@@ -95,6 +96,8 @@ class PieceThumb extends Control:
 	var selected := false
 	var cell := 16.0
 	var tint = null      # Color to draw with, or null for the kind's colour
+	var icon: Texture2D = null   # top-down picture of the cargo, drawn over its footprint
+	var icon_per_cell := false   # true: draw the icon once in every cell (boxed goods)
 
 	func _init(lv, i: int) -> void:
 		level = lv
@@ -118,15 +121,68 @@ class PieceThumb extends Control:
 		for v in shape:
 			mx = maxi(mx, v.x)
 			my = maxi(my, v.y)
+		if icon != null:
+			# bigger cells when there's a picture to see; same scale for every turn of the piece
+			var n := maxi(mx, my) + 1
+			cell = minf(size.x, size.y) * 0.94 / maxf(n, 1.5)
 		var origin := (size - Vector2(mx + 1, my + 1) * cell) * 0.5
 		var col: Color = (tint if tint != null else Style.piece_color(piece, index)).lightened(0.3)  # match the sunlit tops on the board
 		if placed:
 			col = col.darkened(0.55)
+		if icon != null:
+			_draw_icon(shape, origin, col)
+			return
 		for v in shape:
 			var r := Rect2(origin + Vector2(v.x, v.y) * cell, Vector2(cell, cell)).grow(-1.5)
 			draw_rect(r, col)
 			draw_rect(r, col.darkened(0.35), false, 1.5)
 			_glyph(piece, r)
+
+	func _draw_icon(shape: Array, origin: Vector2, col: Color) -> void:
+		# the grid cells first, as a faint tinted base, so the footprint always reads
+		var base := Color(col, 0.38 if not placed else 0.18)
+		for v in shape:
+			var r := Rect2(origin + Vector2(v.x, v.y) * cell, Vector2(cell, cell)).grow(-1.0)
+			draw_rect(r, base)
+		var shade := Color(1, 1, 1, 1) if not placed else Color(0.45, 0.45, 0.45, 0.6)
+		if icon_per_cell:
+			for v in shape:
+				draw_texture_rect(icon, Rect2(origin + Vector2(v.x, v.y) * cell, Vector2(cell, cell)), false, shade)
+		else:
+			var f: Dictionary = Cargo.fit(shape)
+			if not f.is_empty():
+				var fp: Array = Cargo.FOOTPRINTS[f.fam]
+				var w := 1
+				var h := 1
+				for c in fp:
+					w = maxi(w, c.x + 1)
+					h = maxi(h, c.y + 1)
+				var s: Array = f.sym
+				var off := Vector2(f.offset.x, f.offset.y)
+				# canonical cell (x, y) lands on (s0 x + s1 y, s2 x + s3 y) + offset
+				draw_set_transform_matrix(Transform2D(Vector2(s[0], s[2]) * cell, Vector2(s[1], s[3]) * cell,
+					origin + (off + Vector2(0.5, 0.5)) * cell))
+				draw_texture_rect(icon, Rect2(-0.5, -0.5, w, h), false, shade)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+		# faint cell grid over the picture, so the squares it fills can be counted
+		var grid := Color(1, 1, 1, 0.22 if not placed else 0.1)
+		for v in shape:
+			draw_rect(Rect2(origin + Vector2(v.x, v.y) * cell, Vector2(cell, cell)), grid, false, 1.0)
+		# crisp outline round the whole footprint, on edges no other cell of the piece shares
+		var set_ := {}
+		for v in shape:
+			set_[v] = true
+		var edge := Color(col.lightened(0.35), 0.95 if not placed else 0.4)
+		for v in shape:
+			var p := origin + Vector2(v.x, v.y) * cell
+			if not set_.has(v + Vector2i(0, -1)):
+				draw_line(p, p + Vector2(cell, 0), edge, 1.5)
+			if not set_.has(v + Vector2i(0, 1)):
+				draw_line(p + Vector2(0, cell), p + Vector2(cell, cell), edge, 1.5)
+			if not set_.has(v + Vector2i(-1, 0)):
+				draw_line(p, p + Vector2(0, cell), edge, 1.5)
+			if not set_.has(v + Vector2i(1, 0)):
+				draw_line(p + Vector2(cell, 0), p + Vector2(cell, cell), edge, 1.5)
 
 	func _glyph(piece: Dictionary, r: Rect2) -> void:
 		var c := r.get_center()

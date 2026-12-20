@@ -597,6 +597,48 @@ func piece_col(i: int) -> Color:
 	return Style.piece_color(L.pieces[i], i)
 
 
+## The piece's grid footprint as a glowing, see-through tile on the floor, with a bright
+## edge round the outside, so an odd-shaped object still shows exactly which cells it fills.
+func _holo(cells: Array, color: Color) -> Node3D:
+	var n := Node3D.new()
+	n.name = "holo"
+	var glow := color.lightened(0.45)
+	var fill := _mat(glow, 0.34, 0.6, true)
+	var edge := _mat(glow, 0.95, 1.4, true)
+	var wall := _mat(glow, 0.22, 0.8, true)
+	var cellset := {}
+	for c in cells:
+		cellset[c] = true
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1.0, 1.0)
+	for c in cells:
+		var t := MeshInstance3D.new()
+		t.mesh = plane
+		t.material_override = fill
+		t.position = Vector3(c.x, 0.025, c.y)
+		n.add_child(t)
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if cellset.has(c + d):
+				continue
+			var e := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.08 if d.x != 0 else 1.04, 0.03, 1.04 if d.x != 0 else 0.08)
+			e.mesh = bm
+			e.material_override = edge
+			e.position = Vector3(c.x + d.x * 0.48, 0.03, c.y + d.y * 0.48)
+			n.add_child(e)
+			# a low see-through glowing wall standing on that edge: the holographic outline
+			var wl := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.015 if d.x != 0 else 1.0, 0.26, 1.0 if d.x != 0 else 0.015)
+			wl.mesh = wm
+			wl.material_override = wall
+			wl.position = Vector3(c.x + d.x * 0.5, 0.16, c.y + d.y * 0.5)
+			n.add_child(wl)
+	_shadows(n, false)
+	return n
+
+
 func _make_piece(i: int, ghost := false) -> Node3D:
 	var piece: Dictionary = L.pieces[i]
 	var root := Node3D.new()
@@ -622,6 +664,7 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 		if ghost:
 			_override_all(root, _mat(color, 0.45, 0.4))
 			_shadows(root, false)
+		body.add_child(_holo(cells, color))
 		return root
 	var cellset := {}
 	for off in cells:

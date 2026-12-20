@@ -633,6 +633,12 @@ func _build_hold() -> void:
 		var thumb := W.PieceThumb.new(L, i)
 		thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
 		thumb.tint = board.piece_col(i)
+		var ob: Dictionary = board.objects[i]
+		if ob.has("id"):
+			thumb.icon = load("res://assets/ui/cargo/%s.png" % ob.id)
+		elif ob.has("boxes"):
+			thumb.icon = load("res://assets/ui/cargo/%s.png" % Cargo.BOXES[0])
+			thumb.icon_per_cell = true
 		card.add_child(thumb)
 		if not board.objects[i].is_empty():
 			var nm := Style.label(board.objects[i].name, 11, Style.INK)

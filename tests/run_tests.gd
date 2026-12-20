@@ -302,6 +302,16 @@ func _test_presentation() -> void:
 				check(th == "mixed" or Cargo.OBJECTS[o.id][1] == th, "%s: %s belongs to %s" % [lv.id, o.id, th])
 				check(not seen.has(o.id), "%s: %s appears once" % [lv.id, o.id])
 				seen[o.id] = true
+		# a random draw: right footprint for every crate, no object twice
+		for seed in [1, 977, 123457]:
+			var picked := {}
+			var objs: Array = Cargo.assign(L, seed)
+			for i in range(objs.size()):
+				var o: Dictionary = objs[i]
+				if o.has("id"):
+					check(Cargo.OBJECTS[o.id][2] == o.fit.fam, "%s seed %d: %s fits its crate" % [lv.id, seed, o.id])
+					check(not picked.has(o.id), "%s seed %d: %s drawn once" % [lv.id, seed, o.id])
+					picked[o.id] = true
 		if int(L.chapter) > 1:
 			later += 1
 			if Rain.is_rain_level(L):

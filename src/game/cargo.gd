@@ -202,11 +202,15 @@ static func model_transform(f: Dictionary) -> Transform3D:
 
 ## Per piece: {id, name, color, fit} for a recognisable object, {boxes: true, ...} for odd
 ## shapes, or {} for pieces that keep their special look.
-static func assign(L) -> Array:
-	var theme := theme_of(L)
+##
+## seed < 0 keeps the old per-level themed pick (stable, for the title diorama
+## and tests); any other seed draws a random object for each shape from every
+## theme (crocodiles beside grand pianos), never the same object twice.
+static func assign(L, seed := -1) -> Array:
+	var theme := theme_of(L) if seed < 0 else "mixed"
 	var out := []
 	var used := {}
-	var seed_: int = absi(hash(str(L.id)))
+	var seed_: int = absi(hash(str(L.id))) if seed < 0 else absi(seed)
 	for i in range(L.pieces.size()):
 		var p: Dictionary = L.pieces[i]
 		if p.kind != "crate" or int(p.height) != 1:
@@ -215,7 +219,7 @@ static func assign(L) -> Array:
 		var f := fit(L.shapes[i][0])
 		var pick := ""
 		if not f.is_empty():
-			pick = _choose(f.fam, theme, used, seed_ + i)
+			pick = _choose(f.fam, theme, used, seed_ + i * 7919)
 		if pick == "":
 			out.append({"boxes": true, "name": BOXES_NAME, "color": BOXES_COLOR})
 			continue

@@ -600,8 +600,7 @@ func _fit_size(aspect: float) -> float:
 func _subtitle() -> String:
 	if playtest:
 		return "WORKSHOP PLAYTEST"
-	return "CHAPTER %d · SHIPMENT %d · %s" % [int(L.chapter), int(level_data.get("index_in_chapter", 1)),
-		Cargo.THEMES[Cargo.theme_of(L)].to_upper()] + (" · RAIN: BEAT THE CLOCK" if Rain.is_rain_level(L) else "")
+	return "CHAPTER %d · SHIPMENT %d" % [int(L.chapter), int(level_data.get("index_in_chapter", 1))] + (" · RAIN: BEAT THE CLOCK" if Rain.is_rain_level(L) else "")
 
 
 func _build_programs(shift := 0) -> void:

@@ -45,7 +45,8 @@ var _time := 0.0
 const DOCK_Y := -1.24
 var dock_enabled := false
 var dock_slots := {}             # piece index -> Transform3D on its pallet
-var dock_rects := {}             # piece index -> Rect2 (x, z) of its pallet
+var dock_rects := {}             # piece index -> Rect2 (x, z) around its pallet
+var dock_cells := {}             # piece index -> [Vector2] cell centres of its pallet
 var dock_end := 0.0              # far edge (z) of the dock rows
 var dock_wide := 0.0
 var held_piece := -1             # picked up off the trailer: hidden while held
@@ -161,12 +162,14 @@ static func cell_pos(c: Vector2i, layer := 0, floor_h := 0) -> Vector3:
 
 func build(level) -> void:
 	L = level
-	objects = Cargo.assign(L)
+	# a fresh pick of objects every time the lorry is loaded (fixed for the title diorama)
+	objects = Cargo.assign(L, randi() if dock_enabled else -1)
 	for c in get_children():
 		c.queue_free()
 	piece_nodes.clear()
 	dock_slots.clear()
 	dock_rects.clear()
+	dock_cells.clear()
 	_docked.clear()
 	_targets.clear()
 	_anims.clear()
@@ -740,24 +743,39 @@ func _build_dock() -> void:
 		dock_slots[i] = Transform3D(Basis(), Vector3(x - mn.x, DOCK_Y, z - mn.y))
 		dock_rects[i] = Rect2(x - 0.5, z - 0.5, bw, bd)
 		dock_wide = maxf(dock_wide, x + bw)
-		# a pallet: deck boards on three runners
+		# a pallet cut to the piece's own footprint: a deck square and runner
+		# blocks under every cell it covers
+		var cells := []
+		for c in L.shapes[i][0]:
+			cells.append(Vector2(x + c.x - mn.x, z + c.y - mn.y))
+		dock_cells[i] = cells
 		var pal := Node3D.new()
-		pal.position = Vector3(x + bw * 0.5 - 0.5, -1.36, z + bd * 0.5 - 0.5)
-		var deck := MeshInstance3D.new()
-		var dm := BoxMesh.new()
-		dm.size = Vector3(bw - 0.06, 0.04, bd - 0.06)
-		deck.mesh = dm
-		deck.material_override = wood
-		deck.position.y = 0.10
-		pal.add_child(deck)
-		for r in range(3):
-			var run := MeshInstance3D.new()
-			var rm := BoxMesh.new()
-			rm.size = Vector3(bw - 0.06, 0.08, 0.1)
-			run.mesh = rm
-			run.material_override = slat
-			run.position = Vector3(0, 0.04, (r - 1) * (bd - 0.2) * 0.5)
-			pal.add_child(run)
+		pal.position.y = -1.36
+		var deck_m := BoxMesh.new()
+		deck_m.size = Vector3(1.0, 0.04, 1.0)
+		var block_m := BoxMesh.new()
+		block_m.size = Vector3(0.16, 0.08, 0.16)
+		for cv in cells:
+			var deck := MeshInstance3D.new()
+			deck.mesh = deck_m
+			deck.material_override = wood
+			deck.position = Vector3(cv.x, 0.10, cv.y)
+			pal.add_child(deck)
+			for k in range(3):                       # three boards' worth of seams
+				var seam := MeshInstance3D.new()
+				var sm := BoxMesh.new()
+				sm.size = Vector3(1.0, 0.002, 0.02)
+				seam.mesh = sm
+				seam.material_override = slat
+				seam.position = Vector3(cv.x, 0.121, cv.y - 0.33 + k * 0.33 + 0.165)
+				pal.add_child(seam)
+			for bx in [-0.38, 0.38]:
+				for bz in [-0.38, 0.38]:
+					var blk := MeshInstance3D.new()
+					blk.mesh = block_m
+					blk.material_override = slat
+					blk.position = Vector3(cv.x + bx, 0.04, cv.y + bz)
+					pal.add_child(blk)
 		static_root.add_child(pal)
 		x += bw + 0.45
 		row_d = maxi(row_d, bd)
@@ -796,9 +814,11 @@ func pick_dock(camera: Camera3D, screen: Vector2) -> int:
 			continue
 		var hit: Vector3 = from + dir * t
 		for i in dock_rects:
-			if _docked.get(i, false) and piece_nodes[i].visible \
-					and (dock_rects[i] as Rect2).grow(0.15).has_point(Vector2(hit.x, hit.z)):
-				return i
+			if not (_docked.get(i, false) and piece_nodes[i].visible):
+				continue
+			for cv in dock_cells[i]:
+				if absf(hit.x - cv.x) < 0.6 and absf(hit.z - cv.y) < 0.6:
+					return i
 	return -1
 
 

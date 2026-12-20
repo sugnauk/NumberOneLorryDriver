@@ -222,20 +222,48 @@ def books(x0, y0, x1, y1, z, along_x=True, h=0.08, seed=0):
 # House move
 # ---------------------------------------------------------------------------
 
+def _loop(pts, z):
+    """Closed loop path (grid x, y) at height z, first point repeated."""
+    pts = list(pts)
+    return [(x, y, z) for x, y in pts + pts[:2]]
+
+
 def armchair():
+    """Mustard wingback armchair: rolled arms, buttoned back, piped cushion, turned legs."""
     f = M("#c9a24a", 0.85)
-    fd = M("#a9822a", 0.85)
-    legs([(-0.33, -0.33), (0.33, -0.33), (-0.33, 0.37), (0.33, 0.37)], 0.1, 0.03)
-    gbox(-0.42, -0.42, 0.42, 0.44, 0.1, 0.32, f, 0.04)
-    gbox(-0.42, -0.44, 0.42, -0.2, 0.1, 0.72, fd, 0.06)               # back
+    fd = M("#a8842e", 0.85)
+    leg = M(WOOD_D, 0.45)
+    for x, y in ((-0.33, -0.36), (0.33, -0.36), (-0.33, 0.36), (0.33, 0.36)):
+        gcone(x, y, 0.022, 0.032, 0.0, 0.09, leg, 12)
+        gsph(x, y, 0.02, 0.026, M(BRASS, 0.3, 0.7))                                     # brass castor cup
+    gprism(rounded_rect(-0.38, -0.4, 0.38, 0.4, 0.06), 0.08, 0.24, f)                  # seat base
+    ba.sweep(_loop(rounded_rect(-0.38, -0.4, 0.38, 0.4, 0.06), 0.085), ba.circle_prof(0, 0, 0.012, 6), fd, caps=False)
+    for k in range(9):                                                                 # skirt pleats
+        gbox(-0.34 + k * 0.085, 0.4, -0.33 + k * 0.085, 0.405, 0.09, 0.22, fd)
+    gprism(rounded_rect(-0.27, -0.26, 0.27, 0.38, 0.07), 0.24, 0.33, f)                # seat cushion
+    ba.sweep(_loop(rounded_rect(-0.27, -0.26, 0.27, 0.38, 0.07), 0.33), ba.circle_prof(0, 0, 0.01, 6), fd, caps=False)
+    # buttoned back with wings
+    gprism(rounded_rect(-0.36, -0.42, 0.36, -0.24, 0.06), 0.08, 0.62, f)
+    gsph(0.0, -0.33, 0.62, 0.36, f, (1.0, 0.25, 0.28))                                  # humped top
+    for r in range(3):
+        for c in range(4 - r % 2):
+            x = -0.21 + c * 0.14 + (r % 2) * 0.07
+            gsph(x, -0.235, 0.38 + r * 0.09, 0.013, fd)                                 # buttons
+            for dx, dz in ((0.035, 0.022), (-0.035, 0.022)):
+                o = gbox(-0.035, -0.002, 0.035, 0.002, -0.003, 0.003, fd)
+                spin(o, (0, math.atan2(dz, dx), 0), (0, 0, 0))
+                move(o, (x + dx / 2, 0.235, 0.38 + r * 0.09 + dz / 2))
     for s in (-1, 1):
-        gbox(s * 0.42 - (0.16 if s > 0 else 0), -0.3, s * 0.42 + (0.16 if s < 0 else 0), 0.44, 0.1, 0.52, fd, 0.06)
-        gsph(s * 0.34, 0.36, 0.52, 0.085, fd, (1, 1, 0.5))          # rolled arm fronts
-    gbox(-0.26, -0.2, 0.26, 0.42, 0.32, 0.43, f, 0.05)                 # seat cushion
-    gbox(-0.25, -0.24, 0.25, -0.12, 0.42, 0.66, f, 0.05)               # back cushion
-    gbox(-0.12, -0.12, 0.12, 0.0, 0.43, 0.6, M("#3f6f9a", 0.9), 0.04)  # scatter cushion
-    for x in (-0.15, 0.0, 0.15):                                         # buttons on the back
-        gsph(x, -0.44, 0.6, 0.018, fd)
+        gprism(rounded_rect(min(s * 0.31, s * 0.4), -0.42, max(s * 0.31, s * 0.4), -0.08, 0.04), 0.24, 0.6, f)                                                            # wings
+        gbox(min(s * 0.27, s * 0.4), -0.36, max(s * 0.27, s * 0.4), 0.38, 0.08, 0.4, f, 0.02)   # arm block
+        gcyl_y(-0.36, 0.4, s * 0.34, 0.42, 0.075, f, 24)                                 # rolled arm
+        gcyl_y(0.395, 0.41, s * 0.34, 0.42, 0.06, fd, 24)                                # scroll face
+        gsph(s * 0.34, 0.412, 0.42, 0.018, M(BRASS, 0.3, 0.7))
+    gsph(0.12, -0.12, 0.42, 0.1, M("#3f7fd0", 0.8), (1.1, 0.45, 0.9))                     # cushion
+    gbox(-0.2, 0.08, 0.02, 0.24, 0.33, 0.345, M("#e8e4d8", 0.9))                           # folded newspaper
+    for k in range(4):
+        gbox(-0.18, 0.1 + k * 0.035, 0.0, 0.112 + k * 0.035, 0.345, 0.347, M("#8a8a8a", 0.9))
+    gprism(rounded_rect(-0.18, -0.42, 0.18, -0.25, 0.05), 0.69, 0.7, M(WHITE, 0.95))       # antimacassar
 
 
 def gwedge(x0, x1, y_back, y_front, z0, h_back, h_front, mat):
@@ -288,66 +316,114 @@ def washer():
 
 
 def fridge():
+    """Retro two-door fridge: rounded mint body, chrome lever handles, badge, magnets."""
     c = M("#9fd6c8", 0.25)
-    gbox(-0.38, -0.38, 0.38, 0.36, 0.06, 0.88, c, 0.09)                        # body
-    gbox(-0.38, -0.38, 0.38, 0.36, 0.0, 0.06, M("#2a2d33", 0.5))               # kick plate
-    gbox(-0.36, 0.36, 0.36, 0.39, 0.08, 0.86, c, 0.05)                         # doors
-    gbox(-0.37, 0.37, 0.37, 0.395, 0.55, 0.57, M("#7ab8aa", 0.3))              # door split
-    gbox(-0.3, 0.39, -0.26, 0.43, 0.6, 0.8, chrome(), 0.01)                    # long handles
-    gbox(-0.3, 0.39, -0.26, 0.43, 0.3, 0.52, chrome(), 0.01)
-    for z in (0.08, 0.86):
-        gbox(-0.36, 0.38, -0.3, 0.4, z - 0.02, z + 0.02, chrome())             # hinges
-    gbox(0.0, 0.39, 0.28, 0.395, 0.76, 0.81, chrome())                         # badge
-    gbox(0.03, 0.395, 0.25, 0.4, 0.77, 0.8, M("#d9473f"))
-    for x, z, col in ((0.1, 0.45, "#3f7fd0"), (0.22, 0.38, "#f2c84b"), (0.05, 0.3, "#e5584f")):   # magnets
-        gbox(x - 0.03, 0.39, x + 0.03, 0.4, z - 0.03, z + 0.03, M(col))
-    gbox(0.12, 0.392, 0.3, 0.396, 0.15, 0.3, M(WHITE, 0.9))                    # shopping list
-    # fruit bowl, cereal and milk on top
-    gbox(-0.3, -0.3, -0.04, -0.18, 0.88, 1.06, M("#e8b030"))
-    gbox(-0.3, -0.181, -0.04, -0.179, 0.94, 1.0, M("#d9473f"))
-    gcyl(0.2, -0.18, 0.06, 0.88, 1.02, M(WHITE, 0.2))
-    gcyl(0.2, -0.18, 0.035, 1.02, 1.05, M("#3f7fd0"))
-    gcone(0.0, 0.12, 0.12, 0.2, 0.88, 0.95, M("#c46a3c", 0.4), 24)
-    for dx, dy, col in ((-0.07, 0.08, "#d9473f"), (0.06, 0.1, "#7ab04a"), (0.0, 0.18, "#f2a83b"), (0.02, 0.04, "#d9473f")):
-        gsph(dx, dy, 0.98, 0.065, M(col, 0.4))
-    o = gbox(0.05, 0.1, 0.25, 0.14, 1.0, 1.03, M("#f2d84b", 0.5))              # banana
-    rot_z(o, 25)
+    cd = M("#7fb8aa", 0.3)
+    ch = M(CHROME, 0.15, 0.85)
+    gbox(-0.34, -0.3, 0.34, 0.3, 0.0, 0.05, M(BLACK, 0.6), 0.01)                          # kick plinth
+    gprism(rounded_rect(-0.38, -0.34, 0.38, 0.34, 0.12), 0.05, 0.62, c)
+    gsph(0.0, 0.0, 0.62, 0.37, c, (1.0, 0.9, 0.16))                                       # domed top
+    ba.sweep(_loop(rounded_rect(-0.38, -0.34, 0.38, 0.34, 0.12), 0.06), ba.circle_prof(0, 0, 0.012, 6), ch, caps=False)
+    gbox(-0.36, 0.33, 0.36, 0.345, 0.46, 0.47, cd)                                        # door split
+    for z0, z1 in ((0.08, 0.45), (0.48, 0.64)):                                            # door panels
+        gbox(-0.32, 0.335, 0.32, 0.35, z0, z1, c, 0.01)
+    for z in (0.32, 0.56):                                                                 # lever handles
+        ba.tube([(0.2, 0.35, z - 0.06), (0.24, 0.4, z - 0.03), (0.24, 0.41, z + 0.03), (0.2, 0.35, z + 0.05)], 0.014, ch, 8)
+        gbox(0.17, 0.35, 0.23, 0.365, z - 0.08, z + 0.07, ch, 0.005)
+    gbox(-0.16, 0.35, 0.04, 0.358, 0.39, 0.42, ch, 0.004)                                  # badge
+    gbox(-0.14, 0.357, 0.02, 0.36, 0.4, 0.41, M("#d9473f", 0.3))
+    for k in range(6):                                                                     # vent louvres
+        gbox(-0.28 + k * 0.1, 0.33, -0.22 + k * 0.1, 0.36, 0.055, 0.075, M(BLACK, 0.5))
+    for x, z, col in ((-0.25, 0.3, "#d9473f"), (-0.15, 0.22, "#f2c84b"), (0.05, 0.18, "#3f7fd0"), (-0.22, 0.12, "#4f9a46")):
+        gcyl_y(0.35, 0.37, x, z, 0.022, M(col, 0.3), 12)                                    # magnets
+    gbox(-0.05, 0.35, 0.1, 0.355, 0.2, 0.32, M(WHITE, 0.9))                                # shopping list
+    gcyl(0.15, -0.05, 0.14, 0.71, 0.75, M(WHITE, 0.3), 24)                                 # fruit bowl
+    for k, col in enumerate(("#e5584f", "#f28a2a", "#9acd32", "#e5584f")):
+        gsph(0.15 + math.cos(k * 1.6) * 0.06, -0.05 + math.sin(k * 1.6) * 0.06, 0.77, 0.04, M(col, 0.4))
+    gcyl(-0.18, 0.1, 0.05, 0.69, 0.76, M("#3a6ab0", 0.2), 16)                                # biscuit tin
+    gcyl(-0.18, 0.1, 0.052, 0.755, 0.765, M("#f2c84b", 0.3), 16)
 
 
 def wardrobe():
+    """Victorian wardrobe laid on its back: panelled doors, mirror, cornice, drawer, straps."""
     w = M(WOOD, 0.55)
     wd = M(WOOD_D, 0.55)
-    legs([(-0.38, -0.33), (1.38, -0.33), (-0.38, 0.33), (1.38, 0.33)], 0.08, 0.04)
-    gbox(-0.45, -0.4, 1.45, 0.4, 0.08, 0.7, w, 0.02)
-    gbox(-0.47, -0.42, 1.47, 0.42, 0.7, 0.74, wd, 0.01)              # cornice
-    for x in (-0.45 + 1.9 / 3, -0.45 + 3.8 / 3):
-        gbox(x - 0.008, 0.4, x + 0.008, 0.41, 0.1, 0.68, wd)
-    for x in (0.12, 0.88):
-        gsph(x, 0.42, 0.42, 0.025, brass())
-    gbox(-0.3, 0.405, 0.5, 0.41, 0.18, 0.6, M("#c8d4dc", 0.05, 0.6))  # mirror door
-    # a suitcase on top
-    gbox(0.15, -0.3, 1.15, 0.25, 0.74, 0.8, M("#8a3a2a", 0.5), 0.02)
-    gbox(0.55, 0.25, 0.75, 0.29, 0.76, 0.79, M("#3a2a20"))
-    for x in (0.3, 1.0):
-        gbox(x - 0.02, -0.31, x + 0.02, 0.26, 0.74, 0.805, M("#c9a26b"))
+    wl = M(WOOD_L, 0.5)
+    gbox(-0.42, -0.36, 1.42, 0.36, 0.0, 0.05, wd, 0.01)                                   # back panel on blankets
+    gbox(-0.4, -0.34, 1.4, 0.34, 0.05, 0.28, w, 0.015)                                    # carcass
+    gbox(1.32, -0.4, 1.45, 0.4, 0.0, 0.32, wd, 0.015)                                     # cornice
+    gbox(1.38, -0.42, 1.45, 0.42, 0.0, 0.34, w, 0.01)
+    gbox(-0.45, -0.38, -0.34, 0.38, 0.0, 0.3, wd, 0.015)                                  # plinth
+    for k in range(6):                                                                    # dentil moulding
+        gbox(1.33, -0.32 + k * 0.12, 1.36, -0.28 + k * 0.12, 0.29, 0.31, wl)
+    # two panelled doors and a drawer
+    for y0, y1, mirror in ((-0.32, -0.01, False), (0.01, 0.32, True)):
+        gbox(0.0, y0, 1.28, y1, 0.28, 0.3, w, 0.006)
+        gbox(0.06, y0 + 0.05, 1.22, y1 - 0.05, 0.3, 0.305, wd)
+        if mirror:
+            gprism(rounded_rect(0.1, y0 + 0.07, 1.18, y1 - 0.07, 0.08), 0.3, 0.31, M("#cfe6ee", 0.03, 0.6))
+            gbox(0.3, y0 + 0.1, 0.9, y0 + 0.13, 0.31, 0.312, M(WHITE, 0.05, 0.3))       # glint
+        else:
+            for a, b in ((0.1, 0.6), (0.68, 1.18)):
+                gbox(a, y0 + 0.08, b, y1 - 0.08, 0.3, 0.31, w, 0.006)
+                gbox(a + 0.03, y0 + 0.11, b - 0.03, y1 - 0.11, 0.31, 0.312, wl)
+    gbox(0.58, -0.02, 0.7, 0.02, 0.3, 0.31, wd)                                           # astragal
+    for y in (-0.05, 0.05):
+        gsph(0.64, y, 0.32, 0.018, M(BRASS, 0.25, 0.85))                                   # knobs
+    gcyl(0.6, -0.04, 0.008, 0.3, 0.315, M(BLACK, 0.3), 8)
+    gbox(-0.3, -0.32, -0.04, 0.32, 0.28, 0.3, w, 0.006)                                   # drawer
+    gbox(-0.27, -0.29, -0.07, 0.29, 0.3, 0.305, wl)
+    for y in (-0.16, 0.16):
+        gcyl_y(y - 0.05, y + 0.05, -0.17, 0.32, 0.012, M(BRASS, 0.25, 0.85), 8)          # cup pulls
+    # moving straps and corner protectors
+    for x in (0.3, 0.95):
+        gbox(x - 0.04, -0.37, x + 0.04, 0.37, 0.0, 0.322, M("#3f7fd0", 0.7))
+        gbox(x - 0.045, 0.3, x + 0.045, 0.37, 0.15, 0.24, M("#8a9098", 0.3, 0.7), 0.005)   # ratchet
+    for x, y in ((-0.43, -0.38), (-0.43, 0.38), (1.42, -0.4), (1.42, 0.4)):
+        gsph(x, y, 0.16, 0.06, M("#2a2b30", 0.8), (0.8, 0.8, 2.6))
 
 
 def bathtub():
-    tub = rounded_rect(-0.42, -0.36, 1.42, 0.36, 0.34, 8)
-    gprism(tub, 0.14, 0.5, M(WHITE, 0.2))
-    gprism(rounded_rect(-0.32, -0.27, 1.32, 0.27, 0.26, 8), 0.5, 0.51, M("#ecebe4", 0.2))
-    gprism(rounded_rect(-0.3, -0.25, 1.3, 0.25, 0.24, 8), 0.51, 0.515, M("#8ad0e6", 0.05))
-    gprism(rounded_rect(-0.42, -0.36, 1.42, 0.36, 0.34, 8), 0.06, 0.14, M("#d8d6cc", 0.3))
-    for x, y in ((-0.2, -0.24), (-0.2, 0.24), (1.2, -0.24), (1.2, 0.24)):
-        gsph(x, y, 0.07, 0.06, brass())                                # claw feet
-    gcyl(-0.33, 0.0, 0.03, 0.5, 0.66, chrome())                        # mixer tap
-    gbox(-0.36, -0.02, -0.18, 0.02, 0.63, 0.66, chrome())
+    """Roll-top bath on claw feet: rolled rim, chrome mixer and shower handset, bubbles and duck."""
+    w = M(WHITE, 0.15)
+    body = rounded_rect(-0.4, -0.34, 1.4, 0.34, 0.32, 8)
+    inner = rounded_rect(-0.32, -0.26, 1.32, 0.26, 0.25, 8)
+    for x, y in ((-0.2, -0.24), (1.2, -0.24), (-0.2, 0.24), (1.2, 0.24)):                   # claw feet
+        gsph(x, y, 0.05, 0.05, M(BRASS, 0.25, 0.85), (1.0, 1.0, 1.4))
+        for k in range(3):
+            a = k * 2.1 + 0.4
+            gsph(x + math.cos(a) * 0.04, y + math.sin(a) * 0.04, 0.015, 0.02, M(BRASS, 0.25, 0.85), (1.4, 1.0, 0.7))
+        gsph(x, y, 0.01, 0.03, M(BRASS, 0.25, 0.85), (1.5, 1.5, 0.6))
+    gprism(rounded_rect(-0.33, -0.27, 1.33, 0.27, 0.25, 8), 0.08, 0.14, w)               # tapered base
+    gprism(body, 0.12, 0.48, w)
+    ba.sweep(_loop(body, 0.48), ba.circle_prof(0, 0, 0.032, 10), w, caps=False)          # rolled rim
+    gprism(inner, 0.44, 0.46, M("#9ed8ef", 0.05, 0.1))                                    # water
+    for k in range(14):                                                                   # bubbles
+        x = 0.5 + ((k * 37) % 70) / 100
+        y = -0.2 + ((k * 53) % 40) / 100
+        gsph(x, y, 0.46, 0.03 + (k % 3) * 0.012, M(WHITE, 0.5), (1, 1, 0.6))
+    gsph(0.35, 0.05, 0.47, 0.04, M("#f2c84b", 0.3))                                       # rubber duck
+    gsph(0.39, 0.05, 0.52, 0.025, M("#f2c84b", 0.3))
+    gsph(0.425, 0.05, 0.515, 0.012, M("#f28a2a", 0.3))
+    # mixer taps and handset at the tap end
+    ch = M(CHROME, 0.12, 0.9)
+    gcyl(-0.34, 0.0, 0.025, 0.48, 0.58, ch, 12)
+    ba.tube([(-0.34, 0.0, 0.58), (-0.3, 0.0, 0.62), (-0.22, 0.0, 0.6), (-0.2, 0.0, 0.55)], 0.016, ch, 10)   # spout
     for s in (-1, 1):
-        gcyl(-0.33, s * 0.1, 0.03, 0.62, 0.66, M(WHITE, 0.2))
-    gsph(0.95, 0.05, 0.545, 0.06, M("#f2c84b", 0.4))                    # rubber duck
-    gsph(1.0, 0.05, 0.6, 0.038, M("#f2c84b", 0.4))
-    gcone(1.04, 0.05, 0.02, 0.0, 0.59, 0.61, M("#e07a2a"))
-    gbox(0.4, -0.38, 0.8, -0.26, 0.5, 0.53, M("#7ab0c8", 0.8))         # towel over the edge
+        gcyl(-0.34, s * 0.1, 0.02, 0.48, 0.6, ch, 10)
+        gsph(-0.34, s * 0.1, 0.62, 0.03, M(WHITE if s > 0 else WHITE, 0.2))
+        for k in range(4):
+            o = gbox(-0.045, -0.006, 0.045, 0.006, 0.0, 0.012, ch)
+            rot_z(o, k * 45)
+            move(o, (-0.34, -s * 0.1, 0.62))
+        gsph(-0.34, s * 0.1, 0.64, 0.008, M("#d9473f" if s < 0 else "#3f7fd0", 0.3))
+    gbox(-0.37, 0.16, -0.31, 0.22, 0.58, 0.6, ch)                                         # handset cradle
+    ba.tube([(-0.34, 0.19, 0.6), (-0.3, 0.2, 0.72), (-0.15, 0.22, 0.66), (0.0, 0.26, 0.55)], 0.013, ch, 8)   # handset
+    gsph(0.02, 0.27, 0.54, 0.035, ch, (1.2, 1, 0.6))
+    ba.tube([(-0.34, 0.12, 0.58), (-0.42, 0.2, 0.5), (-0.38, 0.32, 0.45), (-0.36, 0.19, 0.6)], 0.008, ch, 6)   # hose
+    ba.tube([(0.55, -0.37, 0.48), (0.6, -0.39, 0.38), (0.78, -0.39, 0.36), (0.95, -0.37, 0.48)], 0.02, M("#f08aa8", 0.9), 10)   # towel
+    gcyl(1.2, 0.0, 0.03, 0.42, 0.46, ch, 12)                                               # plug and chain
+    ba.tube([(1.2, 0.0, 0.46), (1.25, 0.1, 0.5), (1.3, 0.2, 0.51)], 0.004, ch, 5)
 
 
 def sofa():
@@ -540,47 +616,78 @@ def round_table():
 # ---------------------------------------------------------------------------
 
 def amp():
-    t = M(BLACK, 0.8)
-    gbox(-0.38, -0.36, 0.38, 0.36, 0.0, 0.52, t, 0.03)
-    gbox(-0.34, 0.36, 0.34, 0.37, 0.04, 0.48, M("#3a3530", 0.95))      # grille cloth
-    for x in (-0.16, 0.16):
-        gcyl_y(0.365, 0.372, x, 0.26, 0.13, M("#2a2622", 0.9))
-    gbox(-0.38, -0.34, 0.38, 0.34, 0.52, 0.76, t, 0.03)                 # amp head
-    gbox(-0.34, 0.34, 0.34, 0.35, 0.56, 0.72, M(BRASS, 0.3, 0.8))       # gold control panel
-    for i in range(7):
-        gcyl_y(0.35, 0.39, -0.28 + i * 0.09, 0.64, 0.022, M(BLACK, 0.3))
-    gbox(-0.3, 0.345, -0.22, 0.36, 0.69, 0.71, M("#e5584f", 0.2, 0, 2.0))   # power light
-    gbox(-0.16, -0.06, 0.16, 0.06, 0.76, 0.79, M(BLACK, 0.4), 0.01)          # handle
-    gbox(-0.12, 0.3, 0.12, 0.33, 0.73, 0.75, M(WHITE))                      # logo plate
-    for x in (-0.36, 0.36):
-        for y in (-0.34, 0.34):
-            gsph(x, y, 0.5, 0.025, chrome())                                 # corner caps
+    """Valve combo amp: tolex, grille cloth, chrome control panel, handle, lead and pedal."""
+    t = M("#1c1d21", 0.85)
+    gprism(rounded_rect(-0.38, -0.3, 0.38, 0.26, 0.04), 0.04, 0.6, t)                    # cabinet
+    for x, y in ((-0.37, -0.29), (0.37, -0.29), (-0.37, 0.25), (0.37, 0.25)):
+        for z in (0.06, 0.58):
+            gsph(x, y, z, 0.035, M(CHROME, 0.2, 0.85), (1, 1, 0.8))                       # corner caps
+    gbox(-0.34, 0.255, 0.34, 0.27, 0.08, 0.44, M("#c8b48a", 0.9), 0.006)                  # grille cloth
+    for k in range(10):                                                                   # weave
+        gbox(-0.33, 0.27, 0.33, 0.272, 0.1 + k * 0.034, 0.104 + k * 0.034, M("#b09a70", 0.9))
+    gbox(-0.36, 0.255, 0.36, 0.275, 0.44, 0.46, M(WHITE, 0.4))                              # piping
+    gbox(-0.36, 0.255, 0.36, 0.275, 0.06, 0.08, M(WHITE, 0.4))
+    gbox(-0.1, 0.27, 0.1, 0.285, 0.36, 0.41, M(CHROME, 0.2, 0.85), 0.005)                  # logo plate
+    gbox(-0.08, 0.284, 0.08, 0.288, 0.375, 0.395, M("#d9473f", 0.3))
+    gbox(-0.36, 0.0, 0.36, 0.26, 0.6, 0.62, M(BLACK, 0.5))                                 # top-mounted panel
+    gbox(-0.34, 0.06, 0.34, 0.2, 0.62, 0.625, M(CHROME, 0.25, 0.7))
+    for k in range(8):                                                                     # knobs
+        x = -0.29 + k * 0.08
+        gcyl(x, 0.14, 0.022, 0.62, 0.66, M(BLACK, 0.4), 14)
+        gcyl(x, 0.14, 0.012, 0.66, 0.665, M(CHROME, 0.2, 0.85), 10)
+    gsph(0.32, 0.1, 0.63, 0.016, M("#ff3a30", 0.2, 0, 1.6))                                # jewel lamp
+    for x in (-0.33, -0.27):
+        gcyl(x, 0.1, 0.012, 0.62, 0.64, M(BLACK, 0.3), 8)                                  # input jacks
+    ba.tube([(-0.12, -0.1, 0.6), (-0.12, -0.12, 0.68), (0.12, -0.12, 0.68), (0.12, -0.1, 0.6)], 0.02, M(BLACK, 0.5), 10)   # handle
+    gbox(-0.15, -0.14, -0.1, -0.06, 0.6, 0.62, M(CHROME, 0.2, 0.85))
+    gbox(0.1, -0.14, 0.15, -0.06, 0.6, 0.62, M(CHROME, 0.2, 0.85))
+    pts = []
+    for k in range(25):                                                                    # coiled lead on top
+        a = k * 0.55
+        pts.append((math.cos(a) * 0.14, -0.08 + math.sin(a) * 0.1, 0.63 + k * 0.0015))
+    ba.tube(pts, 0.009, M("#3a3d44", 0.6), 6)
+    ba.tube([(-0.3, 0.1, 0.64), (-0.34, 0.3, 0.5), (-0.3, 0.4, 0.05), (-0.1, 0.42, 0.02)], 0.008, M("#3a3d44", 0.6), 6)
+    gbox(-0.12, 0.3, 0.12, 0.44, 0.0, 0.05, M("#4f9a46", 0.4), 0.01)                        # pedal
+    gbox(-0.08, 0.33, 0.08, 0.4, 0.05, 0.065, M(CHROME, 0.2, 0.85))
+    gcyl(0.0, 0.31, 0.012, 0.05, 0.07, M("#ff3a30", 0.2, 0, 1.4), 8)
 
 
 def kick_drum():
-    shell = M("#c0392b", 0.2, 0.35)
-    gcyl_y(-0.3, 0.3, 0.0, 0.38, 0.36, shell, 40)
-    for y in (-0.31, 0.31):
-        spin(gtorus(0.0, y, 0.38, 0.365, 0.022, M("#1c1d21", 0.4), 40), (math.pi / 2, 0, 0))   # hoops
-    gcyl_y(0.3, 0.32, 0.0, 0.38, 0.345, M(WHITE, 0.5), 40)                      # front head
-    gcyl_y(0.32, 0.33, 0.0, 0.38, 0.17, M(BLACK, 0.5), 32)                      # logo circle
-    gcyl_y(0.33, 0.335, 0.0, 0.38, 0.13, M("#f2c84b", 0.5), 32)
-    gcyl_y(0.32, 0.335, 0.18, 0.24, 0.06, M("#1c1d21", 0.8), 20)                # port hole
-    for k in range(10):
+    """Bass drum on its spurs: sparkle wrap, hoops, tension rods, ported logo head, pedal."""
+    wrap = M("#c0392b", 0.15, 0.35)
+    ch = M(CHROME, 0.15, 0.9)
+    r = 0.3
+    gcyl_y(-0.2, 0.2, 0.0, r + 0.01, r, wrap, 40)                                         # shell
+    for y in (-0.2, 0.2):
+        gcyl_y(y - 0.03, y + 0.03, 0.0, r + 0.01, r + 0.02, M("#1c1d21", 0.4), 40)          # wooden hoop
+    gcyl_y(-0.23, -0.22, 0.0, r + 0.01, r - 0.005, M("#eeeae0", 0.5), 40)                   # batter head
+    gcyl_y(0.22, 0.23, 0.0, r + 0.01, r - 0.005, M("#1c1d21", 0.5), 40)                     # front head
+    gcyl_y(0.23, 0.235, 0.0, r + 0.01, 0.17, M(WHITE, 0.4), 32)                             # logo disc
+    gcyl_y(0.234, 0.238, 0.0, r + 0.01, 0.15, M("#f2c84b", 0.3), 32)
+    gcyl_y(0.23, 0.24, 0.14, 0.15 + 0.01, 0.06, M(BLACK, 0.9), 20)                          # port hole
+    for k in range(10):                                                                   # tension rods and lugs
         a = k * math.tau / 10
-        x, z = math.cos(a) * 0.36, 0.38 + math.sin(a) * 0.36
-        gbox(x - 0.012, -0.28, x + 0.012, 0.28, z - 0.012, z + 0.012, chrome())  # tension rods
-        gbox(x - 0.03, -0.05, x + 0.03, 0.05, z - 0.03, z + 0.03, chrome())      # lugs
+        x, z = math.cos(a) * (r + 0.02), r + 0.01 + math.sin(a) * (r + 0.02)
+        if z < 0.03:
+            continue
+        gcyl_y(-0.2, 0.2, x, z, 0.007, ch, 6)
+        gsph(x * 0.98, 0.0, z, 0.025, ch, (0.7, 1.6, 0.7))
+    for s in (-1, 1):                                                                     # spurs
+        ba.tube([(s * 0.24, 0.12, 0.16), (s * 0.34, 0.2, 0.06), (s * 0.38, 0.26, 0.0)], 0.01, ch, 6)
+        gsph(s * 0.38, 0.26, 0.0, 0.015, M(BLACK, 0.6))
+    gcyl(0.0, 0.0, 0.012, r * 2 + 0.01, r * 2 + 0.1, ch, 8)                                # tom mount
+    gbox(-0.04, -0.03, 0.04, 0.03, r * 2 + 0.06, r * 2 + 0.1, ch, 0.005)
+    # pedal at the batter side
+    gbox(-0.1, -0.44, 0.1, -0.24, 0.0, 0.015, M("#3a3d44", 0.4, 0.6), 0.004)
+    o = gbox(-0.05, -0.43, 0.05, -0.28, 0.015, 0.03, M("#3a3d44", 0.3, 0.7), 0.004)
+    spin(o, (-0.25, 0, 0), (0, 0.28, 0.02))
     for s in (-1, 1):
-        o = gcyl(s * 0.34, 0.15, 0.015, 0.0, 0.3, chrome())                     # spurs
-        spin(o, (0, s * 0.35, 0))
-    gbox(-0.1, -0.5, 0.1, -0.3, 0.0, 0.03, M("#2a2d33", 0.4, 0.5))            # bass pedal
-    gbox(-0.07, -0.48, 0.07, -0.32, 0.03, 0.05, chrome())
-    gcyl(0.0, -0.33, 0.012, 0.03, 0.32, chrome())
-    gsph(0.0, -0.33, 0.34, 0.04, M(WHITE, 0.6))                                 # beater
-    for k in range(4):                                                         # sticks and cloth on top
-        gcyl_x(-0.25, 0.2, -0.08 + k * 0.03, 0.75, 0.011, M(WOOD_L), 8)
-    gbox(-0.05, 0.05, 0.25, 0.2, 0.74, 0.76, M("#3f7fd0", 0.9))
+        gcyl(s * 0.08, -0.26, 0.01, 0.0, 0.2, ch, 6)
+    gcyl_x(-0.08, 0.08, -0.26, 0.2, 0.015, ch, 8)
+    gcyl(0.0, -0.25, 0.006, 0.2, 0.36, ch, 6)                                              # beater shaft
+    gsph(0.0, -0.245, 0.37, 0.03, M(WHITE, 0.6), (1, 0.7, 1))                               # felt beater
+    gbox(0.18, -0.4, 0.44, -0.3, 0.0, 0.02, M(WOOD_L, 0.5))                                 # sticks
+    gcyl_x(0.12, 0.44, -0.37, 0.03, 0.012, M(WOOD_L, 0.5), 8)
 
 
 def guitar_case():
@@ -884,27 +991,53 @@ def mixing_desk():
 # ---------------------------------------------------------------------------
 
 def gnome():
-    gcyl(0.0, 0.0, 0.32, 0.0, 0.06, M("#6f8f5a", 0.8), 32)                        # turf base
+    """Garden gnome fishing off a toadstool: curled hat, braided beard, rod and line."""
+    gcyl(0.0, 0.0, 0.34, 0.0, 0.06, M("#6f8f5a", 0.8), 32)                                # turf base
+    for k in range(18):                                                                   # grass tufts
+        a = k * 0.35
+        x, y = math.cos(a) * (0.26 + (k % 3) * 0.02), math.sin(a) * (0.26 + (k % 3) * 0.02)
+        gcone(x, y, 0.02, 0.0, 0.06, 0.1, M(LEAF_D if k % 2 else LEAF, 0.7), 5)
+    for k, (x, y, c) in enumerate(((0.22, 0.12, "#f2c84b"), (0.2, -0.18, WHITE), (-0.25, 0.15, "#f08aa8"))):
+        gcyl(x, y, 0.006, 0.06, 0.12, M(LEAF_D, 0.7), 5)
+        for j in range(5):
+            gsph(x + math.cos(j * 1.26) * 0.018, y + math.sin(j * 1.26) * 0.018, 0.12, 0.012, M(c, 0.5))
+        gsph(x, y, 0.123, 0.008, M("#f2a83b", 0.5))
+    # little pond and toadstool seat
+    gcyl(0.16, 0.2, 0.11, 0.06, 0.07, M("#5fa8c8", 0.05, 0.2), 24)
+    gtorus(0.16, 0.2, 0.07, 0.11, 0.015, M("#8a8f96", 0.8), 24)
+    gcyl(-0.08, -0.05, 0.05, 0.06, 0.18, M("#efe6d0", 0.7), 16)                            # toadstool
+    gsph(-0.08, -0.05, 0.18, 0.12, M("#d9473f", 0.4), (1, 1, 0.45))
+    for k in range(6):
+        gsph(-0.08 + math.cos(k) * 0.07, -0.05 + math.sin(k) * 0.07, 0.21, 0.014, M(WHITE, 0.5))
+    # gnome sitting on the toadstool
+    gx, gy, gz = -0.08, -0.05, 0.23
+    for s in (-1, 1):                                                                     # legs and boots
+        ba.tube([(gx + s * 0.05, gy, gz + 0.02), (gx + s * 0.06, gy + 0.1, gz), (gx + s * 0.06, gy + 0.12, 0.1)], 0.03,
+                M("#3f5a9a", 0.6), 10)
+        gsph(gx + s * 0.06, gy + 0.15, 0.08, 0.035, M("#4a3020", 0.6), (0.9, 1.5, 0.7))
+    gsph(gx, gy, gz + 0.1, 0.1, M("#3f7fd0", 0.6), (1.0, 0.9, 1.1))                         # tunic
+    gtorus(gx, gy, gz + 0.06, 0.088, 0.012, M("#3a2a1a", 0.5), 20)                         # belt
+    gbox(gx - 0.02, gy + 0.08, gx + 0.02, gy + 0.1, gz + 0.045, gz + 0.075, M(BRASS, 0.3, 0.8))
+    gsph(gx, gy, gz + 0.24, 0.07, M("#f2c0a0", 0.6))                                        # face
+    gsph(gx, gy + 0.065, gz + 0.235, 0.022, M("#e89a80", 0.5))                              # nose
     for s in (-1, 1):
-        gbox(-0.03, s * 0.09 - 0.06, 0.16, s * 0.09 + 0.06, 0.06, 0.13, M(BLACK, 0.4), 0.03)   # boots
-        gcyl(0.02, s * 0.09, 0.06, 0.12, 0.26, M("#3f6f9a", 0.7))                  # trousers
-    gcone(0.0, 0.0, 0.2, 0.15, 0.24, 0.46, M("#d9473f", 0.6))                     # coat
-    gcyl(0.0, 0.0, 0.195, 0.28, 0.31, M(BLACK, 0.4))                               # belt
-    gbox(0.17, -0.04, 0.2, 0.04, 0.27, 0.32, brass())
-    for s in (-1, 1):
-        gsph(0.05, s * 0.19, 0.4, 0.06, M("#d9473f", 0.6))                         # shoulders
-        gsph(0.13, s * 0.17, 0.3, 0.045, M("#f0c8a0"))                             # hands
-    gsph(0.0, 0.0, 0.53, 0.12, M("#f0c8a0"))                                       # head
-    gcone(0.08, 0.0, 0.12, 0.02, 0.38, 0.52, M(WHITE, 0.8))                        # beard
-    gsph(0.12, 0.0, 0.54, 0.04, M("#e0907a"))                                      # nose
-    for s in (-1, 1):
-        gsph(0.1, s * 0.05, 0.58, 0.015, M(BLACK))
-    gcone(-0.02, 0.0, 0.14, 0.0, 0.6, 0.8, M("#d9473f", 0.6))                      # pointy hat
-    gtorus(0.0, 0.0, 0.6, 0.12, 0.025, M("#d9473f", 0.6))
-    gcyl(0.2, 0.18, 0.01, 0.28, 0.78, M(WOOD_D))                                   # fishing rod
-    gsph(0.25, 0.22, 0.07, 0.03, M("#e5584f"))                                     # float
-    gcyl(-0.22, 0.15, 0.08, 0.06, 0.1, M("#8a8a8a", 0.8))                          # toadstool
-    gsph(-0.22, 0.15, 0.13, 0.08, M("#d9473f"), (1, 1, 0.45))
+        gsph(gx + s * 0.028, gy + 0.06, gz + 0.26, 0.008, M(BLACK, 0.3))
+        gsph(gx + s * 0.068, gy, gz + 0.245, 0.016, M("#f2c0a0", 0.6))                       # ears
+    for k in range(7):                                                                    # beard
+        a = -0.9 + k * 0.3
+        gsph(gx + math.sin(a) * 0.05, gy + 0.05 + math.cos(a) * 0.02, gz + 0.19 - abs(a) * 0.02 - (3 - abs(k - 3)) * 0.02,
+             0.03, M(WHITE, 0.8))
+    hat = [(gx + 0.0, gy, gz + 0.28), (gx, gy - 0.01, gz + 0.38), (gx - 0.02, gy - 0.05, gz + 0.46),
+           (gx - 0.06, gy - 0.1, gz + 0.5), (gx - 0.1, gy - 0.12, gz + 0.48)]
+    ba.sweep(hat, lambda i, t: ba.circle_prof(0, 0, 0.075 * (1 - t) + 0.006, 14), M("#d9473f", 0.5))   # curled hat
+    gtorus(gx, gy, gz + 0.285, 0.07, 0.012, M("#b83a32", 0.5), 20)
+    for s in (-1, 1):                                                                     # arms holding the rod
+        ba.tube([(gx + s * 0.08, gy, gz + 0.16), (gx + s * 0.07, gy + 0.08, gz + 0.12), (gx + 0.02 * s, gy + 0.11, gz + 0.13)],
+                0.022, M("#3f7fd0", 0.6), 8)
+        gsph(gx + 0.02 * s, gy + 0.12, gz + 0.13, 0.022, M("#f2c0a0", 0.6))
+    ba.tube([(gx, gy + 0.08, gz + 0.1), (gx + 0.1, gy + 0.16, gz + 0.22), (0.2, 0.16, 0.42)], 0.006, M(WOOD, 0.5), 5)   # rod
+    ba.tube([(0.2, 0.16, 0.42), (0.19, 0.18, 0.25), (0.17, 0.2, 0.08)], 0.0015, M(WHITE, 0.3), 4)      # line
+    gsph(0.17, 0.2, 0.08, 0.012, M("#d9473f", 0.3))                                         # float
 
 
 def garden_bench():
@@ -993,24 +1126,43 @@ def sun_lounger():
 
 
 def lawnmower():
-    green = M("#3f9a4a", 0.35, 0.2)
-    gprism(rounded_rect(-0.3, -0.28, 0.22, 0.28, 0.08), 0.08, 0.2, green)          # deck
-    gcyl(-0.05, 0.0, 0.13, 0.2, 0.3, M("#2a2d33", 0.5, 0.3))                       # engine
-    gcyl(-0.05, 0.0, 0.06, 0.3, 0.34, M(BLACK, 0.4))                               # filler cap
-    gbox(-0.25, -0.12, -0.18, 0.12, 0.2, 0.28, M("#d9473f", 0.4))                  # pull cord housing
-    for x, y in ((-0.25, -0.3), (-0.25, 0.3), (0.18, -0.3), (0.18, 0.3)):          # wheels
-        gcyl_y(y - 0.03, y + 0.03, x, 0.08, 0.08, M(BLACK, 0.8), 16)
-        gcyl_y(y - 0.035, y + 0.035, x, 0.08, 0.03, M("#f2c84b", 0.4), 12)
-    gbox(0.22, -0.24, 0.44, 0.24, 0.06, 0.3, M("#2a2d33", 0.6), 0.03)              # grass box
-    for k in range(4):
-        gbox(0.25, -0.2 + k * 0.12, 0.42, -0.17 + k * 0.12, 0.3, 0.305, M("#1c1d21"))
-    for s_ in (-1, 1):                                                            # handle
-        o = gbox(0.2, s_ * 0.2 - 0.015, 0.45, s_ * 0.2 + 0.015, 0.25, 0.28, M(CHROME, 0.3, 0.7))
-        spin(o, (0, -0.9, 0))
-        move(o, (0.05, 0, 0.12))
-    gcyl_y(-0.22, 0.22, 0.42, 0.55, 0.02, M(BLACK, 0.6))
-    gbox(0.38, -0.08, 0.44, 0.08, 0.5, 0.53, M("#d9473f", 0.4))                   # throttle bar
-    gbox(-0.32, 0.05, -0.12, 0.25, 0.0, 0.004, M(WHITE, 0.9))                     # instruction tag
+    """Petrol rotary mower: domed deck, engine with pull cord, grass bag, looped handle."""
+    g = M("#3f9a4a", 0.35, 0.2)
+    gd = M("#2f7a3a", 0.4, 0.2)
+    gprism(rounded_rect(-0.3, -0.42, 0.3, 0.08, 0.14), 0.06, 0.16, g)                     # deck
+    gsph(0.0, -0.17, 0.16, 0.28, g, (1.0, 0.85, 0.25))
+    for x, y in ((-0.3, -0.36), (0.3, -0.36), (-0.3, 0.02), (0.3, 0.02)):                 # wheels
+        s = 1 if x > 0 else -1
+        gcyl_x(x - 0.03 if s < 0 else x, x if s < 0 else x + 0.03, y, 0.08, 0.08, M(BLACK, 0.8), 24)
+        gcyl_x(x - 0.033 if s < 0 else x + 0.002, x - 0.002 if s < 0 else x + 0.033, y, 0.08, 0.05, M("#d8d8d0", 0.4), 16)
+        for k in range(8):
+            o = gbox(-0.002, -0.006, 0.002, 0.006, -0.08, 0.08, M(BLACK, 0.8))
+            spin(o, (k * math.pi / 8, 0, 0), (0, 0, 0))
+            move(o, (x + s * 0.016, -y, 0.08))
+    gcyl(0.0, -0.2, 0.12, 0.2, 0.34, M(BLACK, 0.4), 24)                                    # engine shroud
+    gcyl(0.0, -0.2, 0.13, 0.2, 0.22, M("#3a3d44", 0.4, 0.4), 24)
+    for k in range(10):                                                                   # cooling fins
+        a = k * math.tau / 10
+        o = gbox(0.06, -0.005, 0.12, 0.005, 0.3, 0.36, M("#3a3d44", 0.4, 0.4))
+        rot_z(o, math.degrees(a))
+        move(o, (0.0, 0.2, 0))
+    gcyl(0.0, -0.2, 0.06, 0.36, 0.4, M("#d9473f", 0.3), 18)                                # pull-cord housing
+    gcyl_x(-0.06, 0.06, -0.2, 0.42, 0.012, M(BLACK, 0.4), 8)                                # pull handle
+    gcyl(0.08, -0.3, 0.025, 0.34, 0.38, M("#f2c84b", 0.3), 12)                              # fuel cap
+    gbox(-0.12, -0.34, -0.04, -0.28, 0.2, 0.3, M("#3a3d44", 0.4, 0.4), 0.01)                # air filter
+    gbox(-0.08, -0.42, 0.08, -0.4, 0.1, 0.13, M(WHITE, 0.3))                                # badge
+    # grass bag behind
+    gprism(rounded_rect(-0.24, 0.1, 0.24, 0.42, 0.05), 0.08, 0.3, M("#1c3a24", 0.9))
+    for k in range(6):
+        gbox(-0.24, 0.12 + k * 0.05, 0.24, 0.13 + k * 0.05, 0.3, 0.305, M("#2f4a34", 0.9))
+    gsph(0.0, 0.25, 0.32, 0.18, M("#6fbf5a", 0.9), (1.2, 0.8, 0.25))                        # clippings heaped up
+    # looped handle
+    ch = M("#8a9098", 0.3, 0.7)
+    for s in (-1, 1):
+        ba.tube([(s * 0.22, 0.05, 0.16), (s * 0.22, 0.2, 0.42), (s * 0.2, 0.36, 0.64)], 0.014, ch, 8)
+    ba.tube([(-0.2, 0.36, 0.64), (-0.16, 0.42, 0.7), (0.16, 0.42, 0.7), (0.2, 0.36, 0.64)], 0.016, M(BLACK, 0.6), 8)
+    ba.tube([(-0.14, 0.36, 0.64), (-0.1, 0.38, 0.69), (0.1, 0.38, 0.69), (0.14, 0.36, 0.64)], 0.008, M("#d9473f", 0.4), 6)   # bail
+    ba.tube([(0.15, 0.38, 0.62), (0.18, 0.2, 0.4), (0.12, -0.05, 0.3), (0.05, -0.22, 0.34)], 0.004, M(BLACK, 0.4), 4)       # cable
 
 
 def picnic_table():
@@ -1064,38 +1216,32 @@ def rattan_set():
 
 
 def play_tunnel():
-    """Kids' pop-up play tunnel snaking along the S."""
-    r, z = 0.3, 0.31
-    cols = [M("#d9473f", 0.7), M("#f2c84b", 0.7), M("#3f7fd0", 0.7), M("#4f9a46", 0.7)]
-    k = 0
-    def run_x(x0, x1, y):
-        nonlocal k
-        n = max(1, round(abs(x1 - x0) / 0.2))
-        for i in range(n):
-            a = x0 + (x1 - x0) * i / n
-            b = x0 + (x1 - x0) * (i + 1) / n
-            gcyl_x(min(a, b), max(a, b), y, z, r, cols[k % 4], 20)
-            gcyl_x((a + b) / 2 - 0.01, (a + b) / 2 + 0.01, y, z, r + 0.015, M(WHITE, 0.4), 20)
-            k += 1
-    def run_y(y0, y1, x):
-        nonlocal k
-        n = max(1, round(abs(y1 - y0) / 0.2))
-        for i in range(n):
-            a = y0 + (y1 - y0) * i / n
-            b = y0 + (y1 - y0) * (i + 1) / n
-            gcyl_y(min(a, b), max(a, b), x, z, r, cols[k % 4], 20)
-            gcyl_y((a + b) / 2 - 0.01, (a + b) / 2 + 0.01, x, z, r + 0.015, M(WHITE, 0.4), 20)
-            k += 1
-    run_x(2.42, 1.0, 0.0)
-    gsph(1.0, 0.0, z, r, cols[k % 4])
-    run_y(0.0, 1.0, 1.0)
-    gsph(1.0, 1.0, z, r, cols[(k + 1) % 4])
-    run_x(1.0, -0.42, 1.0)
-    for x, y in ((2.44, 0.0), (-0.44, 1.0)):                                       # openings
-        gcyl_x(x - 0.02, x + 0.02, y, z, r + 0.03, M(WHITE, 0.4), 20)
-        gcyl_x(x - 0.025, x + 0.025, y, z, r - 0.04, M("#1c1d21", 0.9), 20)
-    gsph(-0.1, 1.0, 0.1, 0.09, M("#e5584f", 0.4))                                  # ball inside the mouth
-    gbox(1.7, 0.33, 2.1, 0.36, 0.05, 0.3, M(WHITE))                               # swing tag
+    """Kids' pop-up play tunnel: one continuous ribbed fabric tube snaking along the S."""
+    r, z = 0.29, 0.3
+    path = [(x, y, z) for x, y in ba.smooth_path([(2.42, 0.0), (1.7, 0.0), (1.3, 0.03), (1.06, 0.25),
+                                                 (0.94, 0.75), (0.7, 0.97), (0.3, 1.0), (-0.42, 1.0)], 96)]
+    cols = ["#d9473f", "#f2c84b", "#3f7fd0", "#4f9a46"]
+    seg = 12
+    for k in range(0, len(path) - 1, seg):                                         # fabric panels
+        part = path[k:k + seg + 1]
+        bulge = lambda i, t: [(math.cos(a) * r * (1 + 0.04 * math.sin(t * math.pi)),
+                               math.sin(a) * r * (1 + 0.04 * math.sin(t * math.pi)) * 0.95)
+                              for a in [j * math.tau / 28 for j in range(28)]]
+        ba.sweep(part, bulge, M(cols[(k // seg) % 4], 0.75), caps=False)
+        ba.sweep(path[max(0, k - 1):k + 2], [(math.cos(a) * (r + 0.018), math.sin(a) * (r + 0.018) * 0.95)
+                                             for a in [j * math.tau / 28 for j in range(28)]], M(WHITE, 0.5))   # spring hoop
+    for end in (0, -1):                                                            # openings
+        x, y, _ = path[end]
+        gcyl_x(x - 0.02, x + 0.02, y, z, r + 0.03, M(WHITE, 0.4), 28)
+        gcyl_x(x - 0.025, x + 0.025, y, z, r - 0.03, M("#1c1d21", 0.9), 28)
+    for x, y in ((2.2, -0.3), (2.2, 0.3), (-0.2, 0.7), (-0.2, 1.3), (1.0, 0.0)):     # ground stakes and loops
+        gcyl(x, y, 0.01, 0.0, 0.05, M("#8a9098", 0.3, 0.6), 6)
+        gtorus(x, y, 0.05, 0.02, 0.005, M("#8a9098", 0.3, 0.6), 8)
+    for x, y in ((0.2, 0.68), (1.6, 0.32)):                                         # mesh windows
+        gsph(x, y, z + 0.02, 0.1, M("#222428", 0.6), (1.6, 0.25, 1.0))
+    gsph(-0.12, 1.0, 0.1, 0.09, M("#e5584f", 0.4))                                  # ball inside the mouth
+    gsph(-0.3, 1.1, 0.07, 0.07, M("#3f7fd0", 0.4))
+    gbox(1.72, 0.29, 2.08, 0.31, 0.12, 0.3, M(WHITE), 0.005)                       # swing tag
 
 
 def canoe():
@@ -1175,31 +1321,37 @@ def hot_tub():
 
 
 def slide():
-    """Playground slide: ladder tower on the right, chute snaking down to the left."""
+    """Playground slide: ladder tower on the right, one smooth chute curving down to the left."""
     red = M("#d9473f", 0.35)
     blue = M("#3f7fd0", 0.4)
     tx, ty = 2.0, 0.0
     for dx, dy in ((-0.35, -0.35), (0.35, -0.35), (-0.35, 0.35), (0.35, 0.35)):
-        gbox(tx + dx - 0.04, ty + dy - 0.04, tx + dx + 0.04, ty + dy + 0.04, 0.0, 0.8, blue, 0.01)
-    gbox(tx - 0.4, ty - 0.4, tx + 0.4, ty + 0.4, 0.62, 0.67, M("#f2c84b", 0.5))   # platform
+        gcyl(tx + dx, ty + dy, 0.04, 0.0, 0.8, blue, 16)
+        gsph(tx + dx, ty + dy, 0.8, 0.045, M("#f2c84b", 0.4))
+    gbox(tx - 0.4, ty - 0.4, tx + 0.4, ty + 0.4, 0.6, 0.65, M("#f2c84b", 0.5), 0.01)    # platform
+    for k in range(6):
+        gbox(tx - 0.38 + k * 0.13, ty - 0.38, tx - 0.33 + k * 0.13, ty + 0.38, 0.65, 0.652, M("#d8a838", 0.5))
     for k in range(4):                                                            # ladder rungs on the far side
-        gbox(tx + 0.38, ty - 0.3, tx + 0.42, ty + 0.3, 0.12 + k * 0.14, 0.15 + k * 0.14, M(WOOD_L))
-    gbox(tx - 0.4, ty - 0.42, tx + 0.4, ty - 0.38, 0.67, 0.8, blue)                # guard rails
-    gbox(tx - 0.4, ty + 0.38, tx + 0.4, ty + 0.42, 0.67, 0.8, blue)
+        gcyl_y(ty - 0.3, ty + 0.3, tx + 0.4, 0.12 + k * 0.14, 0.018, M(WOOD_L), 10)
+    for y in (-0.4, 0.4):                                                         # rails
+        gcyl_x(tx - 0.35, tx + 0.35, y, 0.78, 0.02, blue, 10)
+        for k in range(5):
+            gcyl(tx - 0.24 + k * 0.12, y, 0.008, 0.65, 0.78, M(WHITE, 0.4), 6)
     # chute: (2,0) -> (1,0) -> (1,1) -> (0,1), descending
-    path = [(1.55, 0.0, 0.62), (1.0, 0.0, 0.5), (1.0, 0.5, 0.38), (1.0, 1.0, 0.28), (0.5, 1.0, 0.18), (-0.35, 1.0, 0.08)]
-    for (x0, y0, z0), (x1, y1, z1) in zip(path, path[1:]):
-        length = math.hypot(x1 - x0, y1 - y0)
-        ang = math.atan2(y1 - y0, x1 - x0)
-        pitch = math.atan2(z0 - z1, length)
-        cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
-        o = ba.box((length + 0.1, 0.44, 0.03), (cx, -cy, cz), red)
-        spin(o, (0, pitch, -ang))
-        for s in (-1, 1):
-            r = ba.box((length + 0.1, 0.04, 0.1), (cx - math.sin(ang) * 0.22 * s, -(cy + math.cos(ang) * 0.22 * s), cz + 0.05), red)
-            spin(r, (0, pitch, -ang))
-        gcyl(cx, cy, 0.03, 0.0, cz, blue)
-    gcyl(1.0, 1.0, 0.25, 0.25, 0.3, red)                                          # corner bowl
+    ctrl = [(1.6, 0.0, 0.6), (1.2, 0.0, 0.52), (0.98, 0.25, 0.42), (0.98, 0.75, 0.3), (0.6, 1.0, 0.19),
+            (0.0, 1.0, 0.1), (-0.38, 1.0, 0.09)]
+    path = ba.smooth_path(ctrl, 80)
+    ba.sweep(path, ba.trough_prof(0.18, 0.11, 0.025, 12), red)
+    bed = [p for p in ba.trough_prof(0.18, 0.11, 0.0, 12)[:13] if p[1] < 0.05]
+    ba.sweep(path, [(u * 0.98, v + 0.003) for u, v in bed] + [(u * 0.96, v + 0.008) for u, v in reversed(bed)],
+             M("#e8665e", 0.15))                                                  # polished bed
+    for s in (-1, 1):
+        ba.sweep(path, ba.circle_prof(s * 0.193, 0.11, 0.02, 10), M("#f2c84b", 0.4))       # rolled lips
+    flat = [p[:2] for p in path]
+    for i in (18, 40, 60):
+        x, y, z = path[i]
+        gcyl(x, y, 0.03, 0.0, z - 0.02, blue, 12)
+        gcyl(x, y, 0.06, 0.0, 0.02, M("#8a9098", 0.4, 0.4), 14)
 
 
 def dressing_table():
@@ -1254,37 +1406,60 @@ def bbq():
 
 
 def stage_monitors():
-    for i in range(3):
-        x = i * 1.0
-        body = M("#1c1d21", 0.8)
-        gwedge(x - 0.42, x + 0.42, -0.4, 0.38, 0.0, 0.18, 0.46, body)           # wedge, face up toward +y
-        gwedge(x - 0.38, x + 0.38, -0.34, 0.33, 0.005, 0.19, 0.44, M("#2e2a26", 0.95))   # grille, proud of the slope
-        o = gtorus(x - 0.1, 0.12, 0.37, 0.15, 0.022, M("#4a4a50", 0.4))          # woofer ring (on the slope)
-        spin(o, (-0.36, 0, 0))
-        o = gcone(x - 0.1, 0.12, 0.14, 0.05, 0.33, 0.38, M("#1c1c1f", 0.9))
-        spin(o, (-0.36, 0, 0))
-        gcyl(x + 0.24, -0.15, 0.06, 0.26, 0.3, chrome())                        # tweeter
-        for xx in (x - 0.41, x + 0.41):
-            for yy in (-0.39, 0.37):
-                gsph(xx, yy, 0.02, 0.03, M(BLACK, 0.6))                         # feet
-        gbox(x - 0.42, -0.42, x + 0.42, -0.4, 0.04, 0.16, M("#2a2d33", 0.6))    # back panel
-        gbox(x - 0.25, -0.425, x - 0.12, -0.42, 0.08, 0.13, M("#9aa3ab", 0.4))   # XLR jacks
-        gbox(x + 0.12, -0.425, x + 0.25, -0.42, 0.08, 0.13, M("#9aa3ab", 0.4))
-        gbox(x - 0.12, 0.25, x + 0.12, 0.3, 0.41, 0.43, M(WHITE))              # channel tape
-    # mic stand with boom and mic, setlist taped to the floor, cable coil
-    gcyl(1.0, 1.0, 0.18, 0.0, 0.02, M(BLACK, 0.4), 32)
-    gcyl(1.0, 1.0, 0.012, 0.02, 0.62, chrome())
-    gcyl(1.0, 1.0, 0.022, 0.4, 0.44, M(BLACK, 0.4))
-    boom = gcyl_x(1.0, 1.4, 1.0, 0.64, 0.01, chrome(), 10)
-    spin(boom, (0, -0.35, 0))
-    gcyl_x(1.33, 1.45, 1.0, 0.7, 0.022, M(BLACK, 0.3), 12)
-    gsph(1.47, 1.0, 0.71, 0.035, M("#9aa3ab", 0.5, 0.5))
-    gbox(0.55, 1.15, 0.85, 1.42, 0.0, 0.004, M(WHITE, 0.9))
+    """T-shaped stage riser: deck and thrust, wedge monitors, mic stand, set list, cable runs."""
+    skirt, deck = M("#1c1d21", 0.9), M("#2a2b30", 0.7)
+    shape = [(-0.45, -0.45), (2.45, -0.45), (2.45, 0.45), (1.45, 0.45), (1.45, 1.45), (0.55, 1.45), (0.55, 0.45),
+             (-0.45, 0.45)]
+    gprism(shape, 0.0, 0.2, skirt)
+    for k in range(29):                                                                   # skirting pleats
+        x = -0.45 + k * 0.1
+        if not 0.5 < x < 1.45:
+            gbox(x, 0.45, x + 0.02, 0.455, 0.0, 0.2, M("#26272b", 0.9))
+    gprism([(x * 0.995 + 0.0025, y * 0.995) for x, y in shape], 0.2, 0.22, deck)
+    for x in (0.5, 1.5):                                                                  # deck panel seams
+        gbox(x - 0.005, -0.44, x + 0.005, 0.44, 0.22, 0.223, M(BLACK, 0.6))
+    gbox(0.56, 0.495, 1.44, 0.505, 0.22, 0.223, M(BLACK, 0.6))
+    for x0, y0, x1, y1 in ((-0.45, 0.43, 0.55, 0.45), (1.45, 0.43, 2.45, 0.45), (0.55, 1.43, 1.45, 1.45),
+                           (0.55, 0.45, 0.57, 1.45), (1.43, 0.45, 1.45, 1.45)):
+        gbox(x0, y0, x1, y1, 0.218, 0.226, M(WHITE, 0.4))                                 # white edge tape
+    for x in (-0.2, 0.25, 1.75, 2.2):                                                     # LED uplights on the edge
+        gbox(x - 0.04, 0.45, x + 0.04, 0.47, 0.1, 0.16, M("#7a4aa8", 0.2, 0, 1.5))
+    def wedge(x, y, rot):
+        pts = [(0.0, 0.0), (0.26, 0.0), (0.26, 0.08), (0.06, 0.22)]
+        body = gbox(-0.18, -0.13, 0.18, 0.13, 0.0, 0.1, M("#1c1d21", 0.6), 0.015)
+        face = gbox(-0.17, -0.02, 0.17, 0.12, 0.0, 0.005, M("#3a3d44", 0.8))
+        for k, ob in enumerate((body, face)):
+            if k == 1:
+                move(ob, (0, 0, 0.1))
+            spin(ob, (0.55, 0, 0), (0, 0.13, 0.0))
+            spin(ob, (0, 0, math.radians(rot)), (0, 0, 0))
+            move(ob, (x, -y, 0.22))
+        for dx in (-0.08, 0.08):
+            c = gcyl(0.0, 0.0, 0.05, 0.0, 0.006, M("#26272b", 0.5), 20)
+            spin(c, (0.55, 0, 0), (0, 0, 0))
+            move(c, (dx, -0.06, 0.12))
+            spin(c, (0, 0, math.radians(rot)), (0, 0, 0))
+            move(c, (x, -y, 0.22))
+    wedge(0.0, 0.1, 0)
+    wedge(2.0, 0.1, 0)
+    wedge(1.0, 1.05, 0)
+    ch = M(CHROME, 0.2, 0.85)
+    gcyl(1.0, 1.25, 0.09, 0.22, 0.235, M(BLACK, 0.4), 20)                                  # mic stand base
+    gcyl(1.0, 1.25, 0.008, 0.235, 0.62, M(BLACK, 0.4), 8)
+    ba.tube([(1.0, 1.25, 0.6), (1.0, 1.05, 0.66), (1.0, 0.9, 0.68)], 0.006, M(BLACK, 0.4), 6)   # boom
+    gsph(1.0, 0.86, 0.68, 0.025, ch, (1, 1.6, 1))                                           # mic
+    gbox(0.15, -0.3, 0.45, -0.1, 0.223, 0.225, M(WHITE, 0.9))                               # set list
     for k in range(5):
-        gbox(0.58, 1.18 + k * 0.045, 0.8, 1.2 + k * 0.045, 0.004, 0.006, M(BLACK))
-    gbox(0.53, 1.13, 0.87, 1.16, 0.004, 0.007, M("#c0c0c0", 0.9))
-    gtorus(0.7, 0.75, 0.03, 0.15, 0.025, M(BLACK, 0.5))
-    gtorus(0.7, 0.75, 0.08, 0.13, 0.025, M(BLACK, 0.5))
+        gbox(0.18, -0.28 + k * 0.035, 0.38, -0.27 + k * 0.035, 0.225, 0.227, M(BLACK, 0.6))
+    for x, y in ((0.1, -0.3), (0.5, -0.1)):                                                # gaffer tape
+        gbox(x - 0.04, y - 0.01, x + 0.04, y + 0.01, 0.225, 0.229, M("#8a9098", 0.6))
+    ba.tube([(0.1, 0.1, 0.23), (0.5, -0.2, 0.225), (1.0, -0.25, 0.225), (1.2, 0.2, 0.225), (1.05, 0.9, 0.225),
+             (1.0, 1.2, 0.24)], 0.009, M(BLACK, 0.5), 6)                                   # cable run
+    ba.tube([(2.0, 0.1, 0.23), (1.7, -0.25, 0.225), (1.3, -0.3, 0.225)], 0.009, M(BLACK, 0.5), 6)
+    gbox(1.6, -0.4, 2.4, -0.15, 0.22, 0.27, M("#3a3d44", 0.5, 0.4), 0.01)                   # pedalboard
+    for k in range(5):
+        gbox(1.66 + k * 0.15, -0.36, 1.78 + k * 0.15, -0.2, 0.27, 0.3, M(("#d9473f", "#f2c84b", "#3f7fd0", "#4f9a46", "#f28a2a")[k], 0.35), 0.006)
+        gcyl(1.72 + k * 0.15, -0.31, 0.012, 0.3, 0.31, M(CHROME, 0.2, 0.85), 8)
 
 
 def _pallet():

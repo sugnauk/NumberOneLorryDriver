@@ -21,6 +21,7 @@ from build_cargo import (  # noqa: E402
     move, rot_z, rounded_rect, spin, _mats, OUT,
 )
 from build_cargo_more import slat_crate, straw, eye  # noqa: E402
+from build_assets import sweep, rect_prof, trough_prof, circle_prof, smooth_path, tube  # noqa: E402
 
 RED = "#d9473f"
 BLUE = "#3f7fd0"
@@ -48,52 +49,6 @@ def chock(x, y0, y1, w=0.08, h=0.05):
 
 def snow_lump(x, y, z, r, k=0):
     gsph(x, y, z, r, M(SNOW, 0.5), (1.2 + 0.2 * (k % 2), 1.0, 0.45))
-
-
-def tube(pts, radii, mat, ring=10, cap=True, sz=1.0, smooth=True):
-    """Smooth swept tube through grid points (x, y, z), radius per point.
-
-    sz squashes the tube vertically (along the frame's 'up' normal)."""
-    from mathutils import Vector
-    P = [Vector((p[0], -p[1], p[2])) for p in pts]
-    n = len(P)
-    if isinstance(radii, (int, float)):
-        radii = [radii] * n
-    big = max(radii) * max(1.0, sz)
-    ring = min(ring, 5 if big < 0.008 else 8 if big < 0.03 else 14 if big < 0.08 else ring)
-    bm = bmesh.new()
-    rings = []
-    nrm = None
-    for i in range(n):
-        t = P[min(n - 1, i + 1)] - P[max(0, i - 1)]
-        if t.length < 1e-9:
-            t = Vector((1, 0, 0))
-        t.normalize()
-        if nrm is None:
-            ref = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
-            nrm = (ref - t * ref.dot(t)).normalized()
-        else:
-            nrm = (nrm - t * nrm.dot(t)).normalized()
-        b = t.cross(nrm)
-        r = max(radii[i], 0.0008)
-        rings.append([bm.verts.new(P[i] + (nrm * math.cos(a) * sz + b * math.sin(a)) * r)
-                      for a in [k * math.tau / ring for k in range(ring)]])
-    for i in range(n - 1):
-        for k in range(ring):
-            bm.faces.new([rings[i][k], rings[i][(k + 1) % ring], rings[i + 1][(k + 1) % ring], rings[i + 1][k]])
-    if cap and n > 1:
-        bm.faces.new(list(reversed(rings[0])))
-        bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("tube")
-    bm.to_mesh(mesh)
-    bm.free()
-    o = bpy.data.objects.new("tube", mesh)
-    bpy.context.collection.objects.link(o)
-    o.data.materials.append(mat)
-    for f in o.data.polygons:
-        f.use_smooth = smooth
-    return o
 
 
 def lerp3(a, b, t):
@@ -310,39 +265,47 @@ def igloo():
 
 
 def ski_jump():
-    """Model ski jump: snowy in-run snaking down the S on trestles to the take-off lip."""
-    ctrl = [(2.3, 0.0, 0.62), (1.6, 0.0, 0.5), (1.1, 0.3, 0.34), (0.9, 0.85, 0.2), (0.4, 1.02, 0.12), (-0.38, 1.0, 0.2)]
-    path = smooth_path(ctrl, 60)
+    """Model ski jump: one smooth snowy in-run snaking down the S on trestles to the take-off lip."""
+    ctrl = [(2.25, 0.0, 0.62), (1.6, 0.0, 0.52), (1.12, 0.25, 0.36), (0.92, 0.8, 0.2), (0.45, 1.02, 0.11),
+            (0.0, 1.0, 0.13), (-0.36, 1.0, 0.2)]
+    path = smooth_path(ctrl, 90)
     flat = [p[:2] for p in path]
-    for i in range(len(path) - 1):
-        z = path[i][2]
-        seg = flat[i:i + 2]
-        along(seg, -0.2, 0.2, z - 0.05, z, M(SNOW, 0.4))                                  # snow deck
-        along(seg, -0.22, 0.22, z - 0.08, z - 0.05, M(WOOD, 0.7))
-        for s in (-1, 1):
-            along(seg, s * 0.21 - 0.02, s * 0.21 + 0.02, z - 0.05, z + 0.06, M(BLUE, 0.4))   # side rails
-            along(seg, s * 0.08 - 0.012, s * 0.08 + 0.012, z, z + 0.004, M("#a8c8d8", 0.2))  # tracks
-        if i % 6 == 3:                                                                   # trestles
-            for s in (-1, 1):
-                x, y = _lateral(flat, i, s * 0.17)
-                gbox(x - 0.025, y - 0.025, x + 0.025, y + 0.025, 0.04, z - 0.08, M(WOOD_D, 0.8))
-            along(seg, -0.18, 0.18, z * 0.45, z * 0.45 + 0.03, M(WOOD_D, 0.8))
+    sweep(path, rect_prof(-0.2, 0.2, -0.05, 0.0), M(SNOW, 0.4))                         # snow deck
+    sweep(path, rect_prof(-0.225, 0.225, -0.085, -0.05), M(WOOD, 0.7))                  # timber bed
+    for s in (-1, 1):
+        sweep(path, rect_prof(s * 0.21 - 0.02, s * 0.21 + 0.02, -0.06, 0.06), M(BLUE, 0.4))   # side boards
+        sweep(path, circle_prof(s * 0.21, 0.07, 0.016, 8), M(RED, 0.4))                # padded top rail
+        sweep(path, rect_prof(s * 0.08 - 0.014, s * 0.08 + 0.014, -0.004, 0.003), M("#a8c8d8", 0.15))   # ski tracks
+    for i in range(4, len(path) - 2, 9):                                                 # trestles
+        z = path[i][2] - 0.085
+        pts = [_lateral(flat, i, s * 0.17) for s in (-1, 1)]
+        for x, y in pts:
+            gbox(x - 0.022, y - 0.022, x + 0.022, y + 0.022, 0.04, z, M(WOOD_D, 0.8), 0.006)
+        if z > 0.16:
+            (x0, y0), (x1, y1) = pts
+            o = gbox(-0.2, -0.012, 0.2, 0.012, -0.012, 0.012, M(WOOD_D, 0.8))
+            rot_z(o, math.degrees(math.atan2(y1 - y0, x1 - x0)))
+            move(o, ((x0 + x1) / 2, -(y0 + y1) / 2, z * 0.5))
     for x, y in ((1, 0), (2, 0), (0, 1), (1, 1)):
-        gbox(x - 0.45, y - 0.45, x + 0.45, y + 0.45, 0.0, 0.04, M(WOOD_L, 0.85))          # base boards
+        gbox(x - 0.45, y - 0.45, x + 0.45, y + 0.45, 0.0, 0.04, M(WOOD_L, 0.85), 0.01)   # base boards
         for k in range(3):
             snow_lump(x - 0.3 + k * 0.3, y + (0.33 if (x + y) % 2 else -0.33), 0.04, 0.06, k)
     # start hut at the top
-    gbox(2.3, -0.35, 2.45, 0.35, 0.04, 0.68, M(WOOD, 0.7), 0.02)
-    gprism([(2.2, -0.42), (2.45, -0.42), (2.45, 0.42), (2.2, 0.42)], 0.68, 0.71, M(RED, 0.5))
+    gbox(2.28, -0.35, 2.44, 0.35, 0.04, 0.68, M(WOOD, 0.7), 0.02)
+    for k in range(6):
+        gbox(2.275, -0.35, 2.445, 0.35, 0.08 + k * 0.1, 0.09 + k * 0.1, M(WOOD_D, 0.8))   # log courses
+    gprism([(2.2, -0.42), (2.46, -0.42), (2.46, 0.42), (2.2, 0.42)], 0.68, 0.72, M(RED, 0.5))
+    gprism([(2.2, -0.42), (2.46, -0.42), (2.46, 0.42), (2.2, 0.42)], 0.72, 0.735, M(SNOW, 0.5))
     gcyl_y(-0.2, 0.2, 2.25, 0.66, 0.012, chrome(), 8)                                     # start bar
-    gsph(2.1, 0.0, 0.66, 0.05, M(RED, 0.4), (1.3, 1, 0.8))                               # crouched skier
-    gsph(2.15, 0.0, 0.72, 0.035, M(WHITE, 0.2))
+    gsph(2.12, 0.0, 0.66, 0.05, M(RED, 0.4), (1.3, 1, 0.8))                               # crouched skier
+    gsph(2.17, 0.0, 0.72, 0.035, M(WHITE, 0.2))
+    gbox(2.17, -0.03, 2.2, 0.03, 0.71, 0.73, M("#ffb020", 0.1, 0.4))                         # goggles
     for s in (-0.04, 0.04):
         gbox(1.95, s - 0.01, 2.25, s + 0.01, 0.6, 0.61, M(YELLOW, 0.3))
     # flags along the in-run, distance boards at the lip
-    for i, c in ((12, RED), (24, BLUE), (36, YELLOW), (48, RED)):
-        x, y = _lateral(flat, i, 0.26)
-        gcyl(x, y, 0.008, path[i][2], path[i][2] + 0.22, M(WHITE, 0.4), 6)
+    for i, c in ((14, RED), (30, BLUE), (46, YELLOW), (62, RED)):
+        x, y = _lateral(flat, i, 0.27)
+        gcyl(x, y, 0.008, path[i][2] - 0.05, path[i][2] + 0.22, M(WHITE, 0.4), 6)
         gbox(x, y - 0.004, x + 0.1, y + 0.004, path[i][2] + 0.14, path[i][2] + 0.22, M(c, 0.5))
     for k in range(4):
         gbox(-0.3 + k * 0.18, 1.3, -0.2 + k * 0.18, 1.36, 0.04, 0.14, M((RED, WHITE)[k % 2], 0.5))
@@ -895,23 +858,6 @@ def corner_path(straight_from, corner, r, end, step=0.12):
     return pts
 
 
-def smooth_path(ctrl, n=40):
-    """Catmull-Rom through control points."""
-    pts = []
-    P = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
-    segs = len(ctrl) - 1
-    for s in range(segs):
-        p0, p1, p2, p3 = P[s], P[s + 1], P[s + 2], P[s + 3]
-        k = max(2, n // segs)
-        for i in range(k):
-            t = i / k
-            t2, t3 = t * t, t * t * t
-            pts.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
-                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(len(p1))))
-    pts.append(tuple(ctrl[-1]))
-    return pts
-
-
 def along(pts, off0, off1, z0, z1, mat, every=1, shrink=0.0, bevel=0.0):
     """Boxes following a path, between lateral offsets off0..off1 (left of travel)."""
     out = []
@@ -974,46 +920,58 @@ def rink_corner():
 
 
 def toboggan_bend():
-    """Section of toboggan run: ice channel along the bar, banking round the corner."""
-    path = corner_path((2.45, 0.0), (0.0, 0.0), 0.45, (0.0, 1.45), 0.07)
-    n = len(path)
-    # trestle supports
-    for i in range(2, n, 7):
-        x, y = path[i]
-        gbox(x - 0.04, y - 0.3, x + 0.04, y + 0.3, 0.0, 0.12, M(WOOD_D, 0.8))
-    along(path, -0.32, 0.32, 0.1, 0.16, M(WOOD, 0.8))                                    # deck
-    along(path, -0.27, 0.27, 0.16, 0.18, M(ICE, 0.05, 0.1))                              # ice floor
-    for s in (-1, 1):                                                                    # skate grooves
-        along(path, s * 0.1 - 0.008, s * 0.1 + 0.008, 0.18, 0.181, M("#a8d0e0", 0.1))
-    # walls: inner low, outer rising on the bend (banked)
-    for i in range(n - 1):
-        x, y = path[i]
-        bank = max(0.0, 1 - abs(i - n * 0.5) / (n * 0.3))
-        for side, h in ((-1, 0.32 + 0.26 * bank), (1, 0.3)):
-            o = along(path[i:i + 2], side * 0.28 - 0.045, side * 0.28 + 0.045, 0.1, h, M(WHITE, 0.3))
-            along(path[i:i + 2], side * 0.28 - 0.047, side * 0.28 + 0.047, h - 0.05, h - 0.03, M(BLUE, 0.4))
-            if i % 9 == 4:
-                along(path[i:i + 2], side * 0.33 - 0.002, side * 0.33 + 0.002, 0.16, h - 0.08, M(RED, 0.4))
+    """Section of toboggan run: one smooth ice channel along the bar, banking round the corner."""
+    flat = corner_path((2.45, 0.0), (0.0, 0.0), 0.5, (0.0, 1.45), 0.05)
+    n = len(flat)
+    path = [(x, y, 0.2) for x, y in flat]
+    banks = [max(0.0, 1 - abs(i - n * 0.47) / (n * 0.28)) for i in range(n)]
+    base = trough_prof(0.25, 0.2, 0.05, 12)
+    inner = trough_prof(0.25, 0.2, 0.0, 12)[:13]
+
+    def raised(pts, i):
+        b = banks[i]
+        return [(u, v * (1 + 0.9 * b * max(0.0, u) / 0.25) if v > 0 else v) for u, v in pts]
+
+    sweep(path, lambda i, t: raised(base, i), M(WHITE, 0.3))                             # concrete channel
+    ice = [(u * 0.97, v + 0.004) for u, v in inner] + [(u * 0.95, v + 0.014) for u, v in reversed(inner)]
+    sweep(path, lambda i, t: raised(ice, i), M(ICE, 0.05, 0.1))                          # glazed ice
+    for s in (-1, 1):                                                                    # painted lip rails
+        sweep(path, lambda i, t, s=s: raised([(s * 0.275 + math.cos(a) * 0.03, 0.2 + math.sin(a) * 0.03)
+                                               for a in [k * math.tau / 8 for k in range(8)]], i), M(BLUE, 0.4))
+    sweep(path, rect_prof(-0.34, 0.34, -0.1, -0.05), M(WOOD, 0.8))                       # timber deck
+    for i in range(2, n, 7):                                                             # trestles
+        x, y = flat[i]
+        j = min(n - 1, i + 1)
+        a = math.degrees(math.atan2(flat[j][1] - flat[i - 1][1], flat[j][0] - flat[i - 1][0]))
+        o = gbox(-0.04, -0.3, 0.04, 0.3, 0.0, 0.1, M(WOOD_D, 0.8), 0.01)
+        rot_z(o, a)
+        move(o, (x, -y, 0))
+    for i in range(6, n - 4, 10):                                                        # sponsor boards
+        x, y = _lateral(flat, i, 0.34 if banks[i] < 0.3 else 0.36)
+        gcyl(x, y, 0.008, 0.1, 0.3 + 0.2 * banks[i], M(GREY, 0.3, 0.6), 6)
     # toboggan with two riders on the straight
-    gbox(1.4, -0.14, 2.05, 0.14, 0.2, 0.24, M(WOOD_L, 0.4), 0.02)
-    o = gbox(2.05, -0.14, 2.18, 0.14, 0.2, 0.24, M(WOOD_L, 0.4), 0.02)
-    spin(o, (0, -0.8, 0), (2.05, 0, 0.22))
+    gbox(1.4, -0.14, 2.05, 0.14, 0.21, 0.25, M(WOOD_L, 0.4), 0.02)
+    for k in range(5):
+        gbox(1.44 + k * 0.12, -0.13, 1.5 + k * 0.12, 0.13, 0.25, 0.255, M(WOOD, 0.5))
+    o = gbox(2.05, -0.14, 2.18, 0.14, 0.21, 0.25, M(WOOD_L, 0.4), 0.02)
+    spin(o, (0, -0.8, 0), (2.05, 0, 0.23))
     for s in (-1, 1):
-        gbox(1.4, s * 0.13 - 0.012, 2.1, s * 0.13 + 0.012, 0.18, 0.2, chrome())
-        gcyl_x(1.45, 2.05, s * 0.15, 0.28, 0.01, M(YELLOW, 0.4), 6)                       # rope
+        gbox(1.4, s * 0.13 - 0.012, 2.1, s * 0.13 + 0.012, 0.2, 0.215, chrome())
+        gcyl_x(1.45, 2.05, s * 0.15, 0.29, 0.01, M(YELLOW, 0.4), 6)                       # rope
     for x, c in ((1.62, RED), (1.88, BLUE)):
-        gsph(x, 0.0, 0.32, 0.08, M(c, 0.5), (1.0, 1.1, 1.1))
-        gsph(x + 0.02, 0.0, 0.43, 0.055, M(WHITE, 0.3))
-        gsph(x + 0.0, 0.0, 0.47, 0.03, M(c, 0.8))
+        gsph(x, 0.0, 0.33, 0.08, M(c, 0.5), (1.0, 1.1, 1.1))
+        gsph(x + 0.02, 0.0, 0.44, 0.055, M(WHITE, 0.3))
+        gsph(x + 0.0, 0.0, 0.48, 0.03, M(c, 0.8))
+        gbox(x + 0.06, -0.035, x + 0.075, 0.035, 0.43, 0.455, M("#ffb020", 0.1, 0.4))     # goggles
     # finish gantry and flags
-    for y in (-0.38, 0.38):
-        gcyl(2.3, y, 0.02, 0.1, 0.7, M(GREY, 0.3, 0.7), 8)
-    gbox(2.25, -0.4, 2.35, 0.4, 0.62, 0.72, M(BLACK, 0.4))
+    for y in (-0.4, 0.4):
+        gcyl(2.3, y, 0.02, 0.0, 0.7, M(GREY, 0.3, 0.7), 8)
+    gbox(2.25, -0.42, 2.35, 0.42, 0.62, 0.72, M(BLACK, 0.4), 0.01)
     gbox(2.24, -0.25, 2.25, 0.25, 0.64, 0.7, M("#ff5a3a", 0.2, 0, 1.4))                    # timer digits
-    for i in (8, 20, 30):
-        x, y = _lateral(path, min(i, n - 1), -0.36)
-        gcyl(x, y, 0.008, 0.1, 0.55, M(WHITE), 6)
-        gbox(x, y - 0.004, x + 0.1, y + 0.004, 0.45, 0.55, M((RED, YELLOW, BLUE)[i % 3], 0.5))
+    for i in (8, 22, 34):
+        x, y = _lateral(flat, min(i, n - 1), -0.38)
+        gcyl(x, y, 0.008, 0.0, 0.5, M(WHITE), 6)
+        gbox(x, y - 0.004, x + 0.1, y + 0.004, 0.4, 0.5, M((RED, YELLOW, BLUE)[i % 3], 0.5))
 
 
 def snowplough():
@@ -1525,28 +1483,40 @@ def corner_bar():
 
 
 def quarter_pipe():
-    """Corner quarter-pipe skate ramp: curved transition wrapping the L, coping and deck."""
-    deck = corner_path((1.45, -0.32), (-0.32, -0.32), 0.25, (-0.32, 1.45), 0.08)
-    along(deck, -0.12, 0.1, 0.0, 0.62, M(WOOD, 0.7))                                     # deck block
-    along(deck, -0.12, 0.1, 0.62, 0.65, M(WOOD_L, 0.6))                                  # deck top
-    along(deck, 0.09, 0.11, 0.6, 0.64, M(GREY, 0.2, 0.9))                                # coping pipe
-    for k in range(8):                                                                   # transition slices
-        t = (k + 0.5) / 8
-        z0 = 0.62 * (1 - math.sin(t * math.pi / 2))
-        off = 0.1 + (1 - math.cos(t * math.pi / 2)) * 0.0 + t * 0.55
-        path = corner_path((1.45, -0.32 + off), (-0.32 + off, -0.32 + off), max(0.05, 0.25 - off * 0.2),
-                           (-0.32 + off, 1.45), 0.08)
-        along(path, -0.04, 0.035, 0.0, max(0.02, z0), M(("#3a6ab0", "#356090")[k % 2], 0.45))
-    for i, c in ((4, YELLOW), (12, PINK), (25, GREEN)):
-        x, y = _lateral(deck, i, -0.13)
-        gbox(x - 0.06, y - 0.005, x + 0.06, y + 0.005, 0.3, 0.42, M(c, 0.4))
+    """Corner quarter-pipe skate ramp: one smooth curved transition wrapping the L, coping and deck."""
+    R = 0.58
+    deck = [(x, y, 0.0) for x, y in corner_path((1.45, -0.3), (-0.3, -0.3), 0.72, (-0.3, 1.45), 0.04)]
+    curve = [(-R + R * math.cos(a), R - R * math.sin(a)) for a in [k * (math.pi / 2) / 14 for k in range(15)]]
+    sweep(deck, [(0.0, 0.0)] + list(reversed(curve)), M("#3a6ab0", 0.45), sharp=50)   # transition
+    sweep(deck, rect_prof(-0.002, 0.15, 0.0, R + 0.03), M(WOOD, 0.7))                    # deck block
+    sweep(deck, rect_prof(-0.002, 0.16, R + 0.03, R + 0.05), M(WOOD_L, 0.6))             # deck top
+    sweep(deck, circle_prof(-0.004, R + 0.03, 0.018, 8), M("#c8ccd2", 0.2, 0.6))          # coping pipe
+    sweep(deck, rect_prof(-R - 0.08, -R + 0.06, 0.0, 0.006), M(GREY, 0.3, 0.6))           # kicker plate
+    for i in range(10, len(deck) - 5, 12):                                              # ply seams
+        pts = []
+        for u, v in curve[::2]:
+            x, y = _lateral([p[:2] for p in deck], i, u - 0.003)
+            pts.append((x, y, v + 0.004))
+        if len(pts) > 2:
+            sweep(pts, rect_prof(-0.006, 0.006, -0.002, 0.002), M("#2f5690", 0.5), caps=False)
+    # fill the outer corner of the deck
+    cx, cy, r2 = -0.3 + 0.72, -0.3 + 0.72, 0.72 + 0.15
+    arc = [(cx - math.cos(a) * r2, cy - math.sin(a) * r2) for a in [k * (math.pi / 2) / 10 for k in range(11)]]
+    corner = [(-0.45, -0.45), (cx, -0.45)] + [arc[k] for k in range(10, -1, -1)][1:-1] + [(-0.45, cy)]
+    gprism(list(reversed(corner)), 0.0, R + 0.03, M(WOOD, 0.7))
+    gprism(list(reversed(corner)), R + 0.03, R + 0.05, M(WOOD_L, 0.6))
+    for i, c in ((6, YELLOW), (18, PINK), (40, GREEN)):                                 # stickers on the back
+        x, y = _lateral([p[:2] for p in deck], i, 0.155)
+        gbox(x - 0.06, y - 0.005, x + 0.06, y + 0.005, 0.25, 0.38, M(c, 0.4))
     # skateboard and helmet on the flat
-    gprism(rounded_rect(0.7, 0.2, 1.3, 0.36, 0.08), 0.06, 0.08, M(BLACK, 0.5))
-    for x in (0.8, 1.2):
-        for y in (0.22, 0.34):
-            gcyl(x, y, 0.025, 0.0, 0.05, M(YELLOW, 0.4), 12)
-    gsph(0.35, 0.95, 0.08, 0.09, M(RED, 0.2), (1, 1, 0.8))
-    gcyl(0.35, 0.95, 0.09, 0.0, 0.05, M(BLACK, 0.5))
+    gprism(rounded_rect(0.95, 0.75, 1.4, 0.9, 0.07), 0.05, 0.065, M(BLACK, 0.5))
+    gprism(rounded_rect(0.97, 0.77, 1.38, 0.88, 0.06), 0.065, 0.068, M("#e05a3a", 0.4))
+    for x in (1.03, 1.32):
+        gbox(x - 0.015, 0.77, x + 0.015, 0.88, 0.035, 0.05, M("#c8ccd2", 0.3, 0.6))      # trucks
+        for y in (0.76, 0.89):
+            gcyl(x, y, 0.024, 0.0, 0.048, M(YELLOW, 0.4), 12)
+    gsph(0.75, 1.15, 0.0, 0.1, M(RED, 0.2), (1, 1.1, 0.9))
+    gbox(0.73, 1.08, 0.77, 1.22, 0.0, 0.03, M(BLACK, 0.5))
 
 
 def inflatable_snake():
@@ -1726,34 +1696,43 @@ def teacup():
 
 
 def water_slide():
-    """S-bend water-slide flume on legs, splash pool at the bottom."""
-    ctrl = [(2.35, 0.0, 0.7), (1.6, 0.0, 0.6), (1.1, 0.25, 0.48), (0.95, 0.75, 0.34), (0.5, 1.0, 0.24), (-0.1, 1.0, 0.18)]
-    path = smooth_path(ctrl, 56)
+    """S-bend water-slide flume on legs, one smooth trough down to the splash pool."""
+    ctrl = [(2.15, 0.0, 0.66), (1.6, 0.0, 0.58), (1.12, 0.22, 0.46), (0.95, 0.75, 0.33), (0.5, 1.0, 0.22),
+            (0.05, 1.0, 0.17), (-0.15, 1.0, 0.16)]
+    path = smooth_path(ctrl, 90)
     flat = [p[:2] for p in path]
-    for i in range(len(path) - 1):
-        z = path[i][2]
-        seg = flat[i:i + 2]
-        along(seg, -0.2, 0.2, z - 0.05, z, M(YELLOW, 0.2))                                # trough floor
-        along(seg, -0.16, 0.16, z, z + 0.005, M("#7fd0f0", 0.05, 0.1))                    # water
-        for s in (-1, 1):
-            along(seg, s * 0.2 - 0.03, s * 0.2 + 0.03, z - 0.05, z + 0.12, M(YELLOW, 0.2))
-            along(seg, s * 0.2 - 0.035, s * 0.2 + 0.035, z + 0.1, z + 0.13, M(ORANGE, 0.2))
-        if i % 7 == 3:
-            for s in (-1, 1):
-                x, y = _lateral(flat, i, s * 0.16)
-                gcyl(x, y, 0.02, 0.0, z - 0.05, M(WHITE, 0.3, 0.3), 8)
-    gprism(rounded_rect(-0.44, 0.58, 0.3, 1.44, 0.18), 0.0, 0.14, M(BLUE, 0.25))           # splash pool
-    gprism(rounded_rect(-0.38, 0.64, 0.24, 1.38, 0.14), 0.12, 0.13, M("#5fc4d8", 0.05, 0.1))
-    gsph(-0.1, 1.0, 0.13, 0.06, M(WHITE, 0.4), (2, 2, 0.3))
+    lift = [(x, y, z - 0.05) for x, y, z in path]
+    sweep(lift, trough_prof(0.17, 0.15, 0.03, 12), M(YELLOW, 0.2))                       # flume
+    sweep(lift, rect_prof(-0.13, 0.13, 0.012, 0.03), M("#7fd0f0", 0.05, 0.1))            # running water
+    for s in (-1, 1):
+        sweep(lift, circle_prof(s * 0.185, 0.15, 0.022, 10), M(ORANGE, 0.2))              # rolled rims
+    for i in range(6, len(path) - 6, 12):                                                # flange joints
+        sweep(lift[i:i + 2], trough_prof(0.205, 0.17, 0.012, 12), M(WHITE, 0.3))
+    for i in range(5, len(path) - 4, 11):                                                # legs and cross bars
+        z = path[i][2] - 0.09
+        pts = [_lateral(flat, i, s * 0.15) for s in (-1, 1)]
+        for x, y in pts:
+            gcyl(x, y, 0.018, 0.0, z, M(WHITE, 0.3, 0.3), 8)
+            gcyl(x, y, 0.03, 0.0, 0.015, M(GREY, 0.3, 0.6), 10)
+        (x0, y0), (x1, y1) = pts
+        o = gcyl_x(-0.15, 0.15, 0.0, 0.0, 0.012, M(WHITE, 0.3, 0.3), 6)
+        rot_z(o, math.degrees(math.atan2(y1 - y0, x1 - x0)))
+        move(o, ((x0 + x1) / 2, -(y0 + y1) / 2, z))
+    gprism(rounded_rect(-0.44, 0.58, 0.32, 1.44, 0.2), 0.0, 0.14, M(BLUE, 0.25))           # splash pool
+    gprism(rounded_rect(-0.38, 0.64, 0.26, 1.38, 0.16), 0.13, 0.135, M("#5fc4d8", 0.05, 0.1))
+    gtorus(-0.06, 1.01, 0.14, 0.24, 0.03, M(WHITE, 0.3), 40)                               # pool rim lip
+    for k in range(5):
+        gsph(-0.22 + k * 0.05, 1.0 + (k % 2) * 0.06 - 0.03, 0.14, 0.035, M(WHITE, 0.4), (1.4, 1.4, 0.4))   # splash
     # platform and ladder at the top
-    gbox(2.15, -0.42, 2.45, 0.42, 0.62, 0.66, M(WHITE, 0.3))
-    for x, y in ((2.18, -0.4), (2.42, -0.4), (2.18, 0.4), (2.42, 0.4)):
-        gcyl(x, y, 0.02, 0.0, 0.8, M(WHITE, 0.3, 0.3), 8)
-    gcyl_y(-0.4, 0.4, 2.42, 0.78, 0.015, M(RED, 0.3), 8)
+    gbox(2.12, -0.42, 2.45, 0.42, 0.6, 0.64, M(WHITE, 0.3), 0.01)
+    for x, y in ((2.16, -0.4), (2.42, -0.4), (2.16, 0.4), (2.42, 0.4)):
+        gcyl(x, y, 0.02, 0.0, 0.78, M(WHITE, 0.3, 0.3), 8)
+    for y in (-0.4, 0.4):
+        gcyl_x(2.16, 2.42, y, 0.76, 0.015, M(RED, 0.3), 8)
+    gcyl_y(-0.4, 0.4, 2.42, 0.76, 0.015, M(RED, 0.3), 8)
     for k in range(6):
-        gcyl_x(2.2, 2.4, 0.42, 0.08 + k * 0.1, 0.01, M(WHITE, 0.3, 0.3), 6)
-    gsph(1.3, 0.1, 0.62, 0.05, M(PINK, 0.4), (1.6, 0.8, 0.4))                                # rubber ring
-    gtorus(1.35, 0.06, 0.58, 0.06, 0.02, M(PINK, 0.3), 16)
+        gcyl_y(-0.12, 0.12, 2.44, 0.08 + k * 0.1, 0.01, M(WHITE, 0.3, 0.3), 6)
+    gtorus(1.35, 0.06, 0.6, 0.07, 0.025, M(PINK, 0.3), 20)                                 # rubber ring
 
 
 def dragon_costume():

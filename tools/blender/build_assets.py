@@ -1041,6 +1041,151 @@ BUILDERS = [build_crate, build_pallet, build_parcel, build_crystal, build_wheels
             build_rookie, build_jobsworth, build_perfectionist, build_veteran, build_manager, build_chief_algorithm,
             build_dog, build_warehouse, build_tea_hut]
 
+def tube(pts, radii, mat, ring=10, cap=True, sz=1.0, smooth=True):
+    """Smooth swept tube through grid points (x, y, z), radius per point.
+
+    sz squashes the tube vertically (along the frame's 'up' normal)."""
+    from mathutils import Vector
+    P = [Vector((p[0], -p[1], p[2])) for p in pts]
+    n = len(P)
+    if isinstance(radii, (int, float)):
+        radii = [radii] * n
+    big = max(radii) * max(1.0, sz)
+    ring = min(ring, 5 if big < 0.008 else 8 if big < 0.03 else 14 if big < 0.08 else ring)
+    bm = bmesh.new()
+    rings = []
+    nrm = None
+    for i in range(n):
+        t = P[min(n - 1, i + 1)] - P[max(0, i - 1)]
+        if t.length < 1e-9:
+            t = Vector((1, 0, 0))
+        t.normalize()
+        if nrm is None:
+            ref = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
+            nrm = (ref - t * ref.dot(t)).normalized()
+        else:
+            nrm = (nrm - t * nrm.dot(t)).normalized()
+        b = t.cross(nrm)
+        r = max(radii[i], 0.0008)
+        rings.append([bm.verts.new(P[i] + (nrm * math.cos(a) * sz + b * math.sin(a)) * r)
+                      for a in [k * math.tau / ring for k in range(ring)]])
+    for i in range(n - 1):
+        for k in range(ring):
+            bm.faces.new([rings[i][k], rings[i][(k + 1) % ring], rings[i + 1][(k + 1) % ring], rings[i + 1][k]])
+    if cap and n > 1:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("tube")
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("tube", mesh)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    for f in o.data.polygons:
+        f.use_smooth = smooth
+    return o
+
+
+def sweep(pts, profile, mat, closed=True, caps=True, bank=0.0, sharp=40):
+    """Loft a 2D cross-section smoothly along a 3D grid path (x, y, z).
+
+    profile: [(u, v)] with u to the left of travel and v up, or a callable
+    f(i, t) giving such a list (same length every time) for tapering shapes.
+    bank: radians (float or per-point list) rolling the section about the path.
+    Edges sharper than `sharp` degrees stay crisp, the rest shade smooth."""
+    from mathutils import Vector, Matrix
+    P = [Vector((p[0], -p[1], p[2])) for p in pts]
+    n = len(P)
+    if n < 2:
+        return None
+    banks = bank if isinstance(bank, (list, tuple)) else [bank] * n
+    bm = bmesh.new()
+    rings = []
+    for i in range(n):
+        t = P[min(n - 1, i + 1)] - P[max(0, i - 1)]
+        if t.length < 1e-9:
+            t = Vector((1, 0, 0))
+        t.normalize()
+        h = Vector((t.x, t.y, 0))
+        if h.length < 1e-6:
+            h = Vector((1, 0, 0))
+        lat = Vector((h.y, -h.x, 0)).normalized()     # left of travel, as _lateral
+        up = (Vector((0, 0, 1)) - t * t.z).normalized()
+        if banks[i]:
+            R = Matrix.Rotation(banks[i], 3, t)
+            lat, up = R @ lat, R @ up
+        prof = profile(i, i / max(1, n - 1)) if callable(profile) else profile
+        rings.append([bm.verts.new(P[i] + lat * u + up * v) for u, v in prof])
+    m = len(rings[0])
+    for i in range(n - 1):
+        for k in range(m if closed else m - 1):
+            k2 = (k + 1) % m
+            bm.faces.new([rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2]])
+    if caps and closed:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if closed and not caps:                       # open-ended tube: make sure faces point outwards
+        score = 0.0
+        for i, f in enumerate(bm.faces):
+            ring = rings[min(n - 1, i // m)]
+            c = sum((v.co for v in ring), Vector()) / m
+            score += f.normal.dot(f.calc_center_median() - c)
+        if score < 0:
+            for f in bm.faces:
+                f.normal_flip()
+    mesh = bpy.data.meshes.new("sweep")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.shade_smooth()
+    mesh.set_sharp_from_angle(angle=math.radians(sharp))
+    o = bpy.data.objects.new("sweep", mesh)
+    bpy.context.collection.objects.link(o)
+    o.data.materials.append(mat)
+    return o
+
+
+def rect_prof(u0, u1, v0, v1):
+    return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+
+
+def trough_prof(w, depth, wall=0.025, seg=10, flat=0.0):
+    """Closed U-channel section: half-pipe of inner radius `w` (plus flat floor), open at the top."""
+    outer, inner = [], []
+    for k in range(seg + 1):
+        a = math.pi * k / seg
+        u = -math.cos(a) * w
+        du = (flat / 2) * (1 if u > 0 else -1 if u < 0 else 0)
+        v = depth - math.sin(a) * depth
+        outer.append((u * (w + wall) / w + du, v - wall * math.sin(a)))
+        inner.append((u + du, v))
+    return outer + list(reversed(inner))
+
+
+def smooth_path(ctrl, n=40):
+    """Catmull-Rom through control points."""
+    pts = []
+    P = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
+    segs = len(ctrl) - 1
+    for s in range(segs):
+        p0, p1, p2, p3 = P[s], P[s + 1], P[s + 2], P[s + 3]
+        k = max(2, n // segs)
+        for i in range(k):
+            t = i / k
+            t2, t3 = t * t, t * t * t
+            pts.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(len(p1))))
+    pts.append(tuple(ctrl[-1]))
+    return pts
+
+
+
+def circle_prof(cu, cv, r, n=10):
+    """Small round section centred at (cu, cv) for rims and rails."""
+    return [(cu + math.cos(k * math.tau / n) * r, cv + math.sin(k * math.tau / n) * r) for k in range(n)]
+
+
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for b in BUILDERS:

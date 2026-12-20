@@ -111,7 +111,7 @@ const OBJECTS := {
 	"kerbs": ["Chicane kerbs", "racing", "S4", Color("#d9473f")],
 	"dressing_table": ["Dressing table", "removals", "T4", Color("#e8dcc8")],
 	"bbq": ["Barbecue", "garden", "T4", Color("#3a3d44")],
-	"stage_monitors": ["Stage monitors", "music", "T4", Color("#3a3d44")],
+	"stage_monitors": ["Stage riser", "music", "T4", Color("#3a3d44")],
 	"ski_boots": ["Ski boots & helmet", "winter", "1", Color("#3f7fd0")],
 	"snowboard": ["Snowboard", "winter", "I2", Color("#2fb5a8")],
 	"skis": ["Skis & poles", "winter", "I3", Color("#d9473f")],

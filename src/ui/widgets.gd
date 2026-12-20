@@ -28,7 +28,8 @@ class InstrIcon extends Control:
 			2:
 				bg = Style.PANEL
 				fg = Style.MUTED
-		draw_style_box(Style.flat(bg, 7, 1 if state != 1 else 0, Style.LINE, 0), r)
+		draw_style_box(Style.block(bg if state != 0 else Style.BUTTON, 7, 4, 0, state == 1), r)
+		r.size.y -= 3
 		var c := r.get_center()
 		var s := r.size.x * 0.28
 		var w := maxf(2.5, r.size.x * 0.075)

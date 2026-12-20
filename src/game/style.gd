@@ -5,6 +5,7 @@ const BG := Color("#14191f")
 const PANEL := Color("#1d252d")
 const PANEL_2 := Color("#26313b")
 const LINE := Color("#3a4652")
+const BUTTON := Color("#36434f")
 const INK := Color("#eef1ea")
 const MUTED := Color("#9aa7b1")
 const AMBER := Color("#f2b84b")
@@ -100,10 +101,10 @@ static func flat(color: Color, radius := 8, border := 0, border_color := LINE, p
 ## A chunky, physical-looking block: a face sitting on a darker lip, with a
 ## soft drop shadow. `down` is the pressed look: the face sinks onto the lip.
 static func block(face: Color, radius := 10, lip := 5, pad := 12, down := false, outline := Color(0, 0, 0, 0)) -> StyleBoxFlat:
-	var s := flat(face, radius, 0, face.darkened(0.45), pad)
+	var s := flat(face, radius, 0, face.darkened(0.55), pad)
 	var l := 1 if down else lip
 	s.border_width_bottom = l
-	s.border_color = face.darkened(0.45)
+	s.border_color = face.darkened(0.55)
 	if outline.a > 0.0:
 		s.border_width_left = 2
 		s.border_width_right = 2
@@ -134,9 +135,11 @@ static func chunky(b: Button, face: Color, ink := INK, radius := 10, lip := 5, p
 
 ## Panel look: a rounded slab with a thick lower edge and a drop shadow.
 static func slab(color: Color, radius := 14, edge := LINE, pad := 14) -> StyleBoxFlat:
-	var s := flat(color, radius, 1, edge, pad)
-	s.border_width_bottom = 5
-	s.content_margin_bottom = pad * 0.6 + 5
+	var s := flat(color, radius, 2 if edge != LINE else 0, edge, pad)
+	if edge == LINE:
+		s.border_color = Color(color.darkened(0.6), 1.0)
+	s.border_width_bottom = 6
+	s.content_margin_bottom = pad * 0.6 + 6
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 6
 	s.shadow_offset = Vector2(0, 4)
@@ -158,10 +161,10 @@ static func theme() -> Theme:
 	t.set_font("font", "Button", font_display_bold)
 	t.set_font_size("font_size", "Button", 20)
 	t.set_color("font_hover_pressed_color", "Button", BG)
-	t.set_stylebox("normal", "Button", block(PANEL_2.lightened(0.04), 10, 5, 14))
-	t.set_stylebox("hover", "Button", block(PANEL_2.lightened(0.14), 10, 5, 14))
-	t.set_stylebox("pressed", "Button", block(AMBER, 10, 5, 14, true))
-	t.set_stylebox("hover_pressed", "Button", block(AMBER, 10, 5, 14, true))
+	t.set_stylebox("normal", "Button", block(BUTTON, 10, 6, 14))
+	t.set_stylebox("hover", "Button", block(BUTTON.lightened(0.12), 10, 6, 14))
+	t.set_stylebox("pressed", "Button", block(AMBER, 10, 6, 14, true))
+	t.set_stylebox("hover_pressed", "Button", block(AMBER, 10, 6, 14, true))
 	t.set_stylebox("disabled", "Button", block(PANEL.darkened(0.1), 10, 2, 14))
 	t.set_stylebox("focus", "Button", flat(Color(0, 0, 0, 0), 10, 2, CYAN, 14))
 	t.set_stylebox("panel", "PanelContainer", slab(Color(PANEL, 0.96)))

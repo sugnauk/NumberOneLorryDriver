@@ -60,6 +60,9 @@ class Title extends Control:
 		v.add_child(gap)
 		var next: Dictionary = main.next_level_index()
 		var cont := Style.button("  Continue: %s  ›" % next.title if next.index > 0 else "  Start the first shift  ›", func(): main.play_level(next.index))
+		Style.chunky(cont, Style.AMBER, Style.BG, 12, 6, 16)
+		cont.add_theme_font_size_override("font_size", 22)
+		cont.custom_minimum_size.y = 56
 		cont.custom_minimum_size = Vector2(380, 56)
 		wides.append(cont)
 		cont.add_theme_font_size_override("font_size", 22)

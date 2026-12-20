@@ -32,6 +32,8 @@ PALETTE = {
     "floor_dark": (0.36, 0.34, 0.31),
     "cab_red": (0.72, 0.13, 0.11),
     "cab_cream": (0.93, 0.89, 0.78),
+    "cab_red_dark": (0.52, 0.09, 0.08),
+    "amber": (0.98, 0.58, 0.10),
     "glass": (0.30, 0.45, 0.55),
     "chrome": (0.80, 0.82, 0.85),
     "hivis": (0.95, 0.78, 0.10),
@@ -448,38 +450,159 @@ def build_pad():
 # ---------------------------------------------------------------------------
 
 def build_cab():
-    """Stylised British lorry cab facing -X (the trailer extends toward +X)."""
-    reset()
-    red = mat("cab_red", rough=0.35, metal=0.1)
-    box((1.6, 2.2, 0.5), (0, 0, 0.55), mat("steel_dark"))       # chassis
-    box((1.5, 2.3, 1.6), (-0.1, 0, 1.55), red, bevel=0.08)       # cab body
-    box((0.06, 2.0, 0.7), (-0.86, 0, 1.85), mat("glass", rough=0.1, metal=0.2))  # windscreen
-    box((0.6, 0.04, 0.5), (-0.4, 1.16, 1.9), mat("glass", rough=0.1))
-    box((0.6, 0.04, 0.5), (-0.4, -1.16, 1.9), mat("glass", rough=0.1))
-    box((0.1, 1.8, 0.45), (-0.88, 0, 1.0), mat("chrome", metal=0.9, rough=0.2))  # grille
-    box((0.2, 2.35, 0.2), (-0.88, 0, 0.62), mat("black"))         # bumper
-    box((1.4, 2.32, 0.18), (-0.1, 0, 2.45), mat("cab_cream"))     # roof band
-    box((0.8, 1.6, 0.35), (0.1, 0, 2.7), red, bevel=0.05)          # roof fairing
+    """British lorry cab facing -X (the trailer extends toward +X), red with a cream band."""
+    reset(fine=True)
+    red = mat("cab_red", rough=0.3, metal=0.15)
+    red_d = mat("cab_red_dark", rough=0.4, metal=0.1)
+    cream = mat("cab_cream", rough=0.4)
+    dark = mat("steel_dark", rough=0.5, metal=0.3)
+    blk = mat("black", rough=0.6)
+    chrome = mat("chrome", rough=0.15, metal=0.9)
+    glass = mat("glass", rough=0.05, metal=0.3)
+    rub = mat("rubber", rough=0.85)
+    lamp = mat("white", emit=1.5)
+    amber = mat("amber", rough=0.2, emit=0.8)
+    # chassis rails and fifth wheel running back to the trailer
     for cy in (-1, 1):
-        cyl(0.42, 0.32, (-0.3, cy * 1.0, 0.42), mat("rubber"), verts=16, rot=(math.pi / 2, 0, 0))
-        cyl(0.2, 0.34, (-0.3, cy * 1.0, 0.42), mat("chrome", metal=0.8), verts=12, rot=(math.pi / 2, 0, 0))
-        box((0.06, 0.3, 0.12), (-0.88, cy * 0.85, 0.95), mat("white", emit=0.0))  # headlamps
-        box((0.05, 0.1, 0.4), (-0.75, cy * 1.22, 1.9), mat("steel_dark"))       # mirrors
-        box((0.08, 0.25, 0.3), (-0.78, cy * 1.32, 1.8), mat("steel_dark"))
-    # rear chassis rails toward trailer
-    box((2.0, 0.3, 0.2), (1.6, 0.6, 0.5), mat("steel_dark"))
-    box((2.0, 0.3, 0.2), (1.6, -0.6, 0.5), mat("steel_dark"))
-    export("lorry_cab")
+        box((3.6, 0.18, 0.22), (0.8, cy * 0.5, 0.55), dark)
+    for x in (-0.6, 0.6, 1.6, 2.4):
+        box((0.12, 1.0, 0.16), (x, 0, 0.55), dark)
+    cyl(0.55, 0.1, (2.0, 0, 0.72), mat("steel", rough=0.4, metal=0.6), verts=24)   # fifth wheel
+    box((0.5, 0.18, 0.04), (2.35, 0, 0.78), blk)                                    # coupling jaw slot
+    box((0.5, 1.6, 0.06), (2.9, 0, 0.62), dark)                                     # rear cross plate
+    for cy in (-1, 1):
+        box((0.08, 0.25, 0.3), (3.0, cy * 0.7, 0.55), blk)                          # mud flaps
+        box((0.02, 0.2, 0.08), (3.04, cy * 0.7, 0.62), mat("white"))
+    # cab body: rounded, slightly tall sleeper cab
+    box((1.5, 2.24, 1.55), (-0.2, 0, 1.5), red, bevel=0.12)
+    box((1.3, 2.18, 0.45), (-0.12, 0, 2.47), red, bevel=0.12)                         # sleeper roof pod
+    box((1.53, 2.27, 0.14), (-0.2, 0, 1.35), cream, bevel=0.03)                       # cream band
+    box((1.53, 2.27, 0.04), (-0.2, 0, 1.25), mat("hivis", rough=0.4))                  # thin yellow pinstripe
+    box((1.4, 2.2, 0.08), (-0.2, 0, 0.74), dark, bevel=0.02)                          # cab floor sill
+    box((0.1, 2.2, 1.55), (0.56, 0, 1.5), red_d, bevel=0.02)                          # cab back panel
+    # front face: bumper, grille, lamps
+    box((0.28, 2.32, 0.38), (-1.0, 0, 0.55), dark, bevel=0.04)                        # bumper
+    box((0.3, 2.34, 0.05), (-1.0, 0, 0.75), blk)
+    for cy in (-1, 1):
+        cyl(0.07, 0.03, (-1.15, cy * 0.85, 0.55), lamp, verts=16, rot=(0, math.pi / 2, 0))   # fog lamps
+        box((0.04, 0.42, 0.22), (-0.98, cy * 0.82, 1.02), chrome, bevel=0.02)          # headlamp bezel
+        box((0.04, 0.26, 0.16), (-1.0, cy * 0.86, 1.02), lamp)
+        box((0.04, 0.12, 0.16), (-1.0, cy * 1.02, 1.02), amber)                      # indicator
+        box((0.3, 0.05, 0.08), (-0.7, cy * 1.14, 1.0), amber)                         # side repeater
+    box((0.05, 1.3, 0.55), (-0.97, 0, 1.12), blk)                                     # grille backing
+    for k in range(6):
+        box((0.04, 1.26, 0.035), (-1.0, 0, 0.9 + k * 0.088), chrome)                  # grille slats
+    box((0.05, 1.34, 0.04), (-1.0, 0, 1.42), chrome)
+    cyl(0.12, 0.03, (-1.02, 0, 1.15), cream, verts=24, rot=(0, math.pi / 2, 0))       # badge
+    text("1", 0.18, (-1.04, 0, 1.15), red, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.008)
+    box((0.03, 0.62, 0.15), (-1.15, 0, 0.42), mat("white"))                           # number plate
+    text("NO1 LRY", 0.1, (-1.17, 0, 0.42), blk, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.004)
+    # windscreen, raked, with frame, wipers and visor
+    o = box((0.06, 1.98, 0.62), (-0.93, 0, 1.85), glass)
+    spin(o, (0, -0.16, 0))
+    o = box((0.05, 2.06, 0.06), (-0.96, 0, 1.53), blk)
+    for cy in (-0.45, 0.35):
+        o = box((0.02, 0.04, 0.5), (-1.0, cy, 1.72), blk)
+        spin(o, (0.9, 0, 0))
+    box((0.22, 2.12, 0.07), (-0.98, 0, 2.22), dark, bevel=0.02)                       # sun visor
+    # driver silhouette behind the glass
+    sphere(0.13, (-0.55, -0.45, 1.92), mat("skin"), scale=(1, 1, 1.1))
+    cyl(0.15, 0.05, (-0.55, -0.45, 2.04), mat("navy"), verts=16)                      # flat cap
+    box((0.12, 0.3, 0.06), (-0.66, -0.45, 2.02), mat("navy"))
+    box((0.3, 0.45, 0.35), (-0.45, -0.45, 1.65), mat("hivis_orange"))
+    cyl(0.18, 0.03, (-0.8, -0.45, 1.75), blk, verts=20, rot=(0, math.pi / 2 - 0.5, 0))  # steering wheel
+    # roof: marker lights, beacon, air horns
+    box((0.16, 1.6, 0.08), (-0.82, 0, 2.72), blk)
+    for k in range(5):
+        box((0.06, 0.16, 0.06), (-0.9, -0.64 + k * 0.32, 2.74), amber if k % 2 == 0 else lamp)
+    cyl(0.08, 0.12, (0.2, 0.5, 2.76), amber, verts=16)
+    cyl(0.09, 0.03, (0.2, 0.5, 2.69), blk, verts=16)
+    for cy in (-0.25, 0.25):
+        cone(0.06, 0.02, 0.4, (0.1, cy, 2.76), chrome, verts=16, rot=(0, -math.pi / 2, 0))
+    text("NUMBER ONE", 0.16, (-0.95, 0, 2.48), cream, rot=(math.pi / 2, 0, -math.pi / 2), extrude=0.006)
+    # sides: windows, door, handle, mirrors, steps, livery
+    for cy in (-1, 1):
+        box((0.55, 0.03, 0.46), (-0.55, cy * 1.12, 1.82), glass)                       # side window
+        box((0.6, 0.035, 0.03), (-0.55, cy * 1.122, 2.06), blk)
+        box((0.02, 0.03, 1.2), (-0.2, cy * 1.125, 1.45), red_d)                       # door seams
+        box((0.02, 0.03, 1.2), (-0.92, cy * 1.125, 1.45), red_d)
+        box((0.14, 0.04, 0.035), (-0.32, cy * 1.14, 1.55), chrome)                     # handle
+        box((0.04, 0.05, 0.4), (-0.98, cy * 1.22, 1.8), dark)                         # mirror arm
+        box((0.1, 0.05, 0.05), (-0.93, cy * 1.17, 2.0), dark)
+        box((0.08, 0.22, 0.42), (-1.0, cy * 1.32, 1.82), blk, bevel=0.02)             # mirror head
+        box((0.02, 0.18, 0.36), (-0.96, cy * 1.32, 1.82), mat("silver", rough=0.05, metal=0.9))
+        for z, w in ((0.42, 0.42), (0.68, 0.38)):                                     # steps
+            box((0.45, w * 0.35, 0.05), (-0.42, cy * (1.12 - w * 0.1), z), chrome)
+        box((0.04, 0.04, 0.8), (-0.12, cy * 1.17, 1.4), chrome)                       # grab handle
+        box((1.0, 0.06, 0.5), (0.3, cy * 1.1, 2.3), red, bevel=0.05)                  # side air deflector
+    text("No.1 Haulage", 0.13, (-0.56, -1.135, 1.1), cream, extrude=0.006)
+    text("Ministry approved", 0.06, (-0.56, -1.135, 0.98), mat("white"), extrude=0.004)
+    # wheels: front steer axle and twin rear drive wheels, with arches
+    for x, twin in ((-0.45, False), (1.55, True)):
+        for cy in (-1, 1):
+            for k in ((0.0,) if not twin else (-0.13, 0.13)):
+                y = cy * (1.0 + k * (1 if cy > 0 else -1)) if twin else cy * 1.0
+                cyl(0.45, 0.28 if not twin else 0.25, (x, y, 0.45), rub, verts=28, rot=(math.pi / 2, 0, 0))
+            yo = cy * (1.14 if not twin else 1.27)
+            cyl(0.26, 0.03, (x, yo, 0.45), mat("steel", rough=0.3, metal=0.7), verts=24, rot=(math.pi / 2, 0, 0))
+            cyl(0.11, 0.06, (x, yo, 0.45), chrome, verts=16, rot=(math.pi / 2, 0, 0))
+            for n in range(8):                                                       # wheel nuts
+                a = n * math.tau / 8
+                cyl(0.022, 0.07, (x + math.cos(a) * 0.17, yo, 0.45 + math.sin(a) * 0.17), chrome, verts=8,
+                    rot=(math.pi / 2, 0, 0))
+        if not twin:
+            for cy in (-1, 1):
+                box((0.98, 0.34, 0.06), (x, cy * 1.0, 0.95), blk)                     # arch lip
+        else:
+            for cy in (-1, 1):
+                box((0.98, 0.5, 0.05), (x, cy * 1.05, 0.98), blk)                     # rear mudguards
+    # fuel tank and battery box between the axles, exhaust stack behind the cab
+    for cy in (-1, 1):
+        cyl(0.24, 0.85, (0.95, cy * 0.92, 0.62), chrome if cy < 0 else mat("steel", rough=0.3, metal=0.7),
+            verts=24, rot=(0, math.pi / 2, 0))
+        for x in (0.7, 1.2):
+            box((0.04, 0.5, 0.52), (x, cy * 0.92, 0.62), blk)                         # tank straps
+        cyl(0.07, 0.04, (0.95, cy * 0.92, 0.88), blk, verts=12)                       # filler cap
+    cyl(0.07, 2.1, (0.72, 0.95, 1.7), chrome, verts=16)                               # exhaust stack
+    cyl(0.085, 0.12, (0.72, 0.95, 2.8), blk, verts=16)
+    box((0.12, 0.2, 0.9), (0.72, 0.95, 1.4), mat("steel", rough=0.4, metal=0.6))      # heat shield
+    # air and electric lines coiled from the back of the cab
+    for k, c in enumerate(("seal_red", "hivis", "black")):
+        for n in range(3):
+            o = cyl(0.12, 0.025, (0.75 + n * 0.08, -0.2 + k * 0.2, 1.3 - n * 0.06), mat(c, rough=0.5),
+                    verts=16, rot=(0, math.pi / 2, 0))
+    export("lorry_cab", smooth=None)
 
 
 def build_trailer_wheels():
-    reset()
+    reset(fine=True)
+    rub = mat("rubber", rough=0.85)
+    chrome = mat("chrome", rough=0.15, metal=0.9)
     for ox in (0.0, 1.05):
         for cy in (-1, 1):
-            cyl(0.42, 0.3, (ox, cy * 1.0, 0.0), mat("rubber"), verts=16, rot=(math.pi / 2, 0, 0))
-            cyl(0.22, 0.32, (ox, cy * 1.0, 0.0), mat("steel"), verts=12, rot=(math.pi / 2, 0, 0))
+            for k in (-0.12, 0.12):
+                cyl(0.42, 0.22, (ox, cy * 1.0 + k, 0.0), rub, verts=28, rot=(math.pi / 2, 0, 0))
+            yo = cy * 1.24
+            cyl(0.24, 0.03, (ox, yo, 0.0), mat("steel", rough=0.3, metal=0.7), verts=24, rot=(math.pi / 2, 0, 0))
+            cyl(0.1, 0.06, (ox, yo, 0.0), chrome, verts=16, rot=(math.pi / 2, 0, 0))
+            for n in range(8):
+                a = n * math.tau / 8
+                cyl(0.02, 0.07, (ox + math.cos(a) * 0.16, yo, math.sin(a) * 0.16), chrome, verts=8,
+                    rot=(math.pi / 2, 0, 0))
+    for cy in (-1, 1):
+        box((2.1, 0.55, 0.05), (0.52, cy * 1.0, 0.48), mat("black", rough=0.6))      # mudguards
+        box((0.05, 0.5, 0.3), (1.6, cy * 1.0, 0.3), mat("black", rough=0.6))          # mud flaps
+        box((0.02, 0.4, 0.1), (1.63, cy * 1.0, 0.38), mat("white"))
+        box((1.8, 0.06, 0.12), (0.52, cy * 1.32, 0.3), mat("hivis", rough=0.4))       # side under-run guard
+        for x in (-0.3, 1.35):
+            box((0.06, 0.06, 0.35), (x, cy * 1.3, 0.42), mat("steel_dark"))
+    for ox in (0.0, 1.05):
+        cyl(0.07, 2.0, (ox, 0, 0.0), mat("steel_dark"), verts=12, rot=(math.pi / 2, 0, 0))   # axles
     box((1.7, 0.2, 0.15), (0.5, 0, 0.25), mat("steel_dark"))
-    export("trailer_wheels")
+    for cy in (-0.6, 0.6):
+        box((1.6, 0.1, 0.25), (0.5, cy, 0.3), mat("steel_dark"))                      # air suspension
+        cyl(0.1, 0.2, (0.5, cy, 0.25), rub, verts=16)
+    export("trailer_wheels", smooth=None)
 
 
 def build_cone():

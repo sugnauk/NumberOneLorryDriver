@@ -58,6 +58,8 @@ var edit_bar: HFlowContainer
 var play_bar: HFlowContainer
 var back_btn: Button
 var topview_btn: Button
+var showcase_tween: Tween
+var showcase := false     # opening 2.5D look at the cargo before the top view takes over
 var title_box: VBoxContainer
 var top_spacers: Array = []
 var turn_label: Label
@@ -161,7 +163,10 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 			for k in range(mov.size()):
 				place[k] = null
 	_build_ui()
+	showcase = not playtest
 	_enter_edit()
+	if showcase:
+		_start_showcase()
 	if not playtest:
 		_say(str(level_data.get("intro", Flavour.intro_for(L))))
 
@@ -234,7 +239,7 @@ func _build_ui() -> void:
 	top.add_child(sp2)
 	hint_btn = Style.button("Hint", func(): _show_hint(), "Stuck? Get a clue, or have a piece put in place (H)")
 	top.add_child(hint_btn)
-	topview_btn = Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)")
+	topview_btn = Style.button("Top view", func(): _toggle_view(), "Toggle top-down camera (T)")
 	top.add_child(topview_btn)
 	view_btn = Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)")
 	top.add_child(view_btn)
@@ -440,7 +445,7 @@ func _do_layout() -> void:
 	top_title.add_theme_font_size_override("font_size", 22 if compact else 30)
 	back_btn.text = "‹" if portrait else "‹ Back"
 	back_btn.custom_minimum_size.x = 48 if portrait else 0
-	topview_btn.text = "Top" if compact else "Top view"
+	_label_view()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
 	title_box.size_flags_stretch_ratio = 6.0
 	# titles trim with an ellipsis, so they need a width of their own on wide screens
@@ -1005,6 +1010,55 @@ func reveal_piece() -> bool:
 	return true
 
 
+## Solving happens from above; the inspection plays out in 2.5D.
+func _set_view(top: bool, glide := false) -> void:
+	if showcase_tween:
+		showcase_tween.kill()
+	rig.spin_yaw = 0.0
+	if glide:
+		rig.ease_rate = 2.6
+		get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(rig): rig.ease_rate = 9.0)
+	else:
+		rig.ease_rate = 9.0
+	rig.top_down = top
+	_sync_walls()
+	_label_view()
+
+
+func _toggle_view() -> void:
+	showcase = false
+	_set_view(not rig.top_down)
+
+
+func _label_view() -> void:
+	if topview_btn:
+		topview_btn.text = ("3D" if compact else "3D view") if rig.top_down else ("Top" if compact else "Top view")
+
+
+## Level opening: the lorry arrives in 2.5D with a slow sweep across the cargo
+## laid out on the dock, then the camera glides up to the top view to solve.
+func _start_showcase() -> void:
+	rig.top_down = false
+	_sync_walls()
+	_label_view()
+	var hold := 3.4
+	if board.reduce_motion:
+		hold = 1.6
+	else:
+		rig.spin_yaw = -0.45
+		rig.ease_rate = 1.2
+		showcase_tween = create_tween()
+		showcase_tween.tween_property(rig, "spin_yaw", 0.25, hold).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	get_tree().create_timer(hold).timeout.connect(func():
+		if is_instance_valid(self) and showcase and mode == "edit":
+			_end_showcase())
+
+
+func _end_showcase() -> void:
+	showcase = false
+	_set_view(true, true)
+
+
 func _sync_walls() -> void:
 	# lower walls on the camera side so cargo stays visible
 	var near: Array = rig.near_sides()
@@ -1030,6 +1084,8 @@ func _enter_edit() -> void:
 	_refresh_hold()
 	_refresh_goals(null)
 	_refresh_program(null)
+	if not showcase:
+		_set_view(true)
 	_sync_walls()
 	_msg("")
 	_layout.call_deferred()
@@ -1156,6 +1212,8 @@ func _after_change() -> void:
 
 
 func select_piece(k: int) -> void:
+	if showcase:
+		_end_showcase()
 	if mode != "edit" or _locked(k):
 		return
 	focus_piece = -1
@@ -1379,6 +1437,8 @@ func start_inspection() -> void:
 	if not playtest:
 		main.save.record_attempt(L.id)
 	mode = "play"
+	showcase = false
+	_set_view(false)
 	edit_bar.visible = false
 	play_bar.visible = true
 	_layout.call_deferred()
@@ -1544,7 +1604,7 @@ func _update_clock() -> void:
 
 
 func _process(delta: float) -> void:
-	if rain_clock and not rain_done and mode == "edit" and not board.driving:
+	if rain_clock and not rain_done and mode == "edit" and not board.driving and not showcase:
 		var before := int(rain_secs)
 		rain_secs += delta
 		if int(rain_secs) != before:
@@ -1903,7 +1963,7 @@ func _on_key(e: InputEventKey) -> void:
 			KEY_MINUS, KEY_KP_SUBTRACT:
 				rig.zoom_by(1.0 / 0.85)
 			KEY_T:
-				rig.toggle_top_down(); _sync_walls()
+				_toggle_view()
 			KEY_V:
 				rig.rotate_view(1); _sync_walls()
 			KEY_H:
@@ -1932,7 +1992,7 @@ func _on_key(e: InputEventKey) -> void:
 			KEY_MINUS, KEY_KP_SUBTRACT:
 				rig.zoom_by(1.0 / 0.85)
 			KEY_T:
-				rig.toggle_top_down(); _sync_walls()
+				_toggle_view()
 			KEY_V:
 				rig.rotate_view(1); _sync_walls()
 

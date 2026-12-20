@@ -9,6 +9,8 @@ var top_down := false
 var zoom := 1.0
 var base_size := 10.0
 var pan := Vector3.ZERO
+var spin_yaw := 0.0          # extra turn for showcase sweeps (radians)
+var ease_rate := 9.0         # how quickly the camera follows; lower for slow glides
 var _yaw := deg_to_rad(45.0)
 var _pitch := deg_to_rad(-35.0)
 var _size := 10.0
@@ -28,7 +30,13 @@ func _ready() -> void:
 	_apply(1.0)
 
 
+var _fw := 8
+var _fh := 8
+
+
 func frame(center: Vector3, w: int, h: int, viewport_aspect: float) -> void:
+	_fw = w
+	_fh = h
 	target = center
 	pan = Vector3.ZERO
 	# fit the board diagonal; ortho size is the vertical extent
@@ -39,7 +47,16 @@ func frame(center: Vector3, w: int, h: int, viewport_aspect: float) -> void:
 
 
 func want_yaw() -> float:
-	return deg_to_rad(45.0 + 90.0 * yaw_index) if not top_down else deg_to_rad(90.0 * yaw_index)
+	return (deg_to_rad(45.0 + 90.0 * yaw_index) if not top_down else deg_to_rad(90.0 * yaw_index)) + spin_yaw
+
+
+## Seen from straight above, the framed area just fits the free part of the screen.
+func top_size() -> float:
+	var ww := float(_fw if yaw_index % 2 == 0 else _fh)
+	var hh := float(_fh if yaw_index % 2 == 0 else _fw)
+	var vp := cam.get_viewport().get_visible_rect().size if cam and cam.is_inside_tree() else Vector2(16, 9)
+	var ra := (vp.x * view_rect.size.x) / maxf(1.0, vp.y * view_rect.size.y)
+	return maxf(hh * 1.05 + 2.0, (ww + 5.0) / maxf(ra, 0.2))
 
 
 func want_pitch() -> float:
@@ -61,7 +78,7 @@ func zoom_by(f: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_apply(1.0 - exp(-delta * 9.0))
+	_apply(1.0 - exp(-delta * ease_rate))
 
 
 func _apply(k: float) -> void:
@@ -70,7 +87,7 @@ func _apply(k: float) -> void:
 	var wy := want_yaw()
 	_yaw += wrapf(wy - _yaw, -PI, PI) * k
 	_pitch = lerpf(_pitch, want_pitch(), k)
-	_size = lerpf(_size, base_size * zoom, k)
+	_size = lerpf(_size, (top_size() if top_down else base_size) * zoom, k)
 	cam.size = _size / maxf(view_rect.size.y, 0.2)
 	var dir := Vector3(sin(_yaw) * cos(_pitch), -sin(_pitch), cos(_yaw) * cos(_pitch))
 	var focus := target + pan

@@ -242,12 +242,18 @@ func _test_save() -> void:
 	sm.set_setting("music", 0.25)
 	sm.record_attempt("1-1")
 	sm.record_win("1-1", 12, true, [{"x": 1, "y": 2, "rot": 0, "layer": 0}], 3)
+	sm.record_transport(["sofa", "piano"])
+	sm.record_transport(["sofa"])
 	var sm2 = load("res://src/game/save_manager.gd").new()
 	sm2.path = sm.path
 	sm2.load_data()
 	check(is_equal_approx(float(sm2.setting("music")), 0.25), "settings survive a reload")
 	check(sm2.is_done("1-1"), "completion survives a reload")
 	check(int(sm2.level("1-1").get("best_turns", 0)) == 12, "best turns survive a reload")
+	check(sm2.transported("sofa") == 2 and sm2.transported("piano") == 1 and sm2.transported("amp") == 0,
+		"transport ledger counts survive a reload")
+	sm2.reset_progress()
+	check(sm2.transported("sofa") == 0, "resetting progress clears the ledger")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(sm.path))
 	sm.free()
 	sm2.free()

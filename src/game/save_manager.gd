@@ -17,6 +17,7 @@ var data := {
 		"ui_scale": 1.0,
 	},
 	"seen_intro": {},
+	"ledger": {},          # cargo object id -> times transported (shipments signed off with it aboard)
 }
 
 signal changed
@@ -118,7 +119,23 @@ func completed_count(ids: Array) -> int:
 	return n
 
 
+## Transport ledger: count each recognisable object that left the depot in a signed-off lorry.
+func record_transport(ids: Array) -> void:
+	if ids.is_empty():
+		return
+	var lg: Dictionary = data.get("ledger", {})
+	for id in ids:
+		lg[str(id)] = int(lg.get(str(id), 0)) + 1
+	data["ledger"] = lg
+	save_data()
+
+
+func transported(id: String) -> int:
+	return int(data.get("ledger", {}).get(id, 0))
+
+
 func reset_progress() -> void:
 	data.levels = {}
 	data.seen_intro = {}
+	data.ledger = {}
 	save_data()

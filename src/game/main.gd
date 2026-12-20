@@ -9,6 +9,7 @@ const BoardView = preload("res://src/game/board_view.gd")
 const CameraRig = preload("res://src/game/camera_rig.gd")
 const PlayScreen = preload("res://src/game/play_screen.gd")
 const Menus = preload("res://src/ui/menus.gd")
+const Cargo = preload("res://src/game/cargo.gd")
 
 var save
 var audio
@@ -66,6 +67,16 @@ func _ready() -> void:
 		show_settings()
 	elif "--credits" in args:
 		show_credits()
+	elif "--ledger" in args:
+		if "--demo" in args:   # screenshot data, kept in memory only
+			var k := 0
+			for id in Cargo.OBJECTS:
+				if k % 3 != 1:
+					save.data.ledger[id] = 1 + (k * 7) % 5
+				k += 1
+		show_ledger()
+		if "--open" in args:
+			screen._open.call_deferred(args[args.find("--open") + 1])
 	elif "--select" in args:
 		show_select(int(args[args.find("--select") + 1]))
 	else:
@@ -254,12 +265,13 @@ func _smoke(args: PackedStringArray) -> void:
 	if at + 1 < args.size() and args[at + 1].is_valid_int():
 		stride = maxi(1, int(args[at + 1]))
 	var bad := 0
-	for screen_name in ["title", "select", "settings", "credits", "editor"]:
+	for screen_name in ["title", "select", "settings", "credits", "ledger", "editor"]:
 		match screen_name:
 			"title": show_title()
 			"select": show_select(0)
 			"settings": show_settings()
 			"credits": show_credits()
+			"ledger": show_ledger()
 			"editor": show_editor({})
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -485,6 +497,10 @@ func show_select(chapter: int) -> void:
 
 func show_settings() -> void:
 	_set_screen(Menus.Settings.new(self))
+
+
+func show_ledger() -> void:
+	_set_screen(Menus.Ledger.new(self))
 
 
 func show_credits() -> void:

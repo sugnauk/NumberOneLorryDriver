@@ -3,6 +3,7 @@ extends RefCounted
 
 const Style = preload("res://src/game/style.gd")
 const Flavour = preload("res://src/game/flavour.gd")
+const Cargo = preload("res://src/game/cargo.gd")
 
 
 static func _vbox(sep := 12) -> VBoxContainer:
@@ -68,6 +69,7 @@ class Title extends Control:
 		cont.add_theme_font_size_override("font_size", 22)
 		v.add_child(cont)
 		v.add_child(_wide(Style.button("Choose a shipment", func(): main.show_select(-1))))
+		v.add_child(_wide(Style.button("Transport ledger", func(): main.show_ledger())))
 		v.add_child(_wide(Style.button("Settings", func(): main.show_settings())))
 		if bool(main.save.setting("dev", false)):
 			v.add_child(_wide(Style.button("Level workshop (developer)", func(): main.show_editor({}))))
@@ -373,3 +375,256 @@ class Credits extends Control:
 			"No real inspection procedures were harmed or depicted."]:
 			v.add_child(Style.label(line, 18, Style.INK))
 		v.add_child(Style.button("Back", func(): m.show_title()))
+
+
+## Transport ledger: every recognisable cargo object, one near-square grid per
+## theme. Untransported objects are greyed out; transported ones open a card
+## with the object, its footprint and how many times it has left the depot.
+class Ledger extends Control:
+	const GREY := """shader_type canvas_item;
+uniform float dim = 0.5;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	float g = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+	COLOR = vec4(vec3(g * dim + 0.06), c.a * 0.55);
+}"""
+	var main
+	var flow: HFlowContainer
+	var card_layer: Control
+	var tile := 76
+	var grey_mat: ShaderMaterial
+
+	static func _vbox(sep := 12) -> VBoxContainer:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", sep)
+		return v
+
+	func _init(m) -> void:
+		main = m
+		theme = Style.theme()
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var bg := ColorRect.new()
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.color = Color(0.05, 0.07, 0.09, 0.9)
+		add_child(bg)
+		var sh := Shader.new()
+		sh.code = GREY
+		grey_mat = ShaderMaterial.new()
+		grey_mat.shader = sh
+
+	func _ready() -> void:
+		var vw := get_viewport_rect().size.x
+		var narrow := vw < 760
+		tile = 58 if narrow else 76
+		var sc := ScrollContainer.new()
+		sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		add_child(sc)
+		var pad := MarginContainer.new()
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for side in ["top", "bottom", "left", "right"]:
+			pad.add_theme_constant_override("margin_" + side, 14 if narrow else 28)
+		sc.add_child(pad)
+		var v := _vbox(16)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pad.add_child(v)
+		# header
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 14)
+		head.add_child(Style.button("‹ Back", func(): main.show_title()))
+		var tv := _vbox(0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(Style.label("TRANSPORT LEDGER", 26 if narrow else 36, Style.INK, true, true))
+		var total := 0
+		var seen := 0
+		var moves := 0
+		for id in Cargo.OBJECTS:
+			total += 1
+			var n: int = main.save.transported(id)
+			if n > 0:
+				seen += 1
+				moves += n
+		tv.add_child(Style.label("%d of %d items moved  ·  %d deliveries" % [seen, total, moves], 15 if narrow else 18, Style.AMBER))
+		head.add_child(tv)
+		v.add_child(head)
+		var help := Style.label("Everything that has left the depot in a signed-off lorry. Tap an item to see its record.", 14, Style.MUTED)
+		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		help.custom_minimum_size.x = minf(vw - 40, 700)
+		v.add_child(help)
+		flow = HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 14)
+		flow.add_theme_constant_override("v_separation", 14)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(flow)
+		for th in Cargo.THEME_ORDER:
+			flow.add_child(_section(th))
+		card_layer = Control.new()
+		card_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		card_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(card_layer)
+
+	func _items(th: String) -> Array:
+		var ids := []
+		for id in Cargo.OBJECTS:
+			if Cargo.OBJECTS[id][1] == th:
+				ids.append(id)
+		ids.sort_custom(func(a, b):
+			var na: int = Cargo.FOOTPRINTS[Cargo.OBJECTS[a][2]].size()
+			var nb: int = Cargo.FOOTPRINTS[Cargo.OBJECTS[b][2]].size()
+			return na < nb or (na == nb and str(Cargo.OBJECTS[a][0]) < str(Cargo.OBJECTS[b][0])))
+		return ids
+
+	func _section(th: String) -> Control:
+		var ids := _items(th)
+		var got := 0
+		for id in ids:
+			if main.save.transported(id) > 0:
+				got += 1
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.92), 12, Style.LINE, 12))
+		var v := _vbox(8)
+		panel.add_child(v)
+		var h := HBoxContainer.new()
+		var name := Style.label(str(Cargo.THEMES[th]).to_upper(), 16, Style.INK, true, true)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(name)
+		h.add_child(Style.label("%d/%d" % [got, ids.size()], 15, Style.GREEN if got == ids.size() else Style.MUTED, true))
+		v.add_child(h)
+		var g := GridContainer.new()
+		g.columns = int(ceil(sqrt(float(ids.size()))))     # as near a square as the count allows
+		g.add_theme_constant_override("h_separation", 6)
+		g.add_theme_constant_override("v_separation", 6)
+		for id in ids:
+			g.add_child(_tile(id))
+		v.add_child(g)
+		return panel
+
+	func _tile(id: String) -> Control:
+		var n: int = main.save.transported(id)
+		var col: Color = Cargo.OBJECTS[id][3]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(tile, tile)
+		b.focus_mode = Control.FOCUS_NONE
+		var face := Color(col.darkened(0.55), 1.0) if n > 0 else Color(Style.BG, 0.9)
+		var sb := Style.flat(face, 8, 2, col.darkened(0.2) if n > 0 else Style.LINE, 2)
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var s2: StyleBoxFlat = sb.duplicate()
+			if st == "hover" and n > 0:
+				s2.bg_color = col.darkened(0.4)
+				s2.border_color = Style.AMBER
+			b.add_theme_stylebox_override(st, s2)
+		var icon := TextureRect.new()
+		var path := "res://assets/ui/cargo/%s.png" % id
+		if ResourceLoader.exists(path):
+			icon.texture = load(path)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 3
+		icon.offset_top = 3
+		icon.offset_right = -3
+		icon.offset_bottom = -3
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(icon)
+		if n > 0:
+			b.tooltip_text = "%s  ·  moved %d×" % [Cargo.OBJECTS[id][0], n]
+			var badge := Style.label("×%d" % n, 12, Style.INK, true)
+			badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+			badge.add_theme_constant_override("outline_size", 4)
+			badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			badge.offset_left = -30
+			badge.offset_top = -18
+			badge.offset_right = -4
+			badge.offset_bottom = -1
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(badge)
+			b.pressed.connect(func(): _open(id))
+		else:
+			icon.material = grey_mat
+			b.disabled = true
+			b.tooltip_text = "Not transported yet"
+		return b
+
+	func _open(id: String) -> void:
+		for c in card_layer.get_children():
+			c.queue_free()
+		card_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+		var dim := ColorRect.new()
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dim.color = Color(0, 0, 0, 0.6)
+		dim.gui_input.connect(func(e):
+			if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+				_close())
+		card_layer.add_child(dim)
+		var o: Array = Cargo.OBJECTS[id]
+		var col: Color = o[3]
+		var n: int = main.save.transported(id)
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", Style.slab(Style.PANEL, 16, col.darkened(0.1), 18))
+		var v := _vbox(10)
+		panel.add_child(v)
+		var narrow := get_viewport_rect().size.x < 560
+		var top: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
+		top.add_theme_constant_override("separation", 16)
+		var art := PanelContainer.new()
+		art.add_theme_stylebox_override("panel", Style.flat(col.darkened(0.55), 12, 2, col, 6))
+		var icon := TextureRect.new()
+		var path := "res://assets/ui/cargo/%s.png" % id
+		if ResourceLoader.exists(path):
+			icon.texture = load(path)
+		icon.custom_minimum_size = Vector2(150, 150)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.add_child(icon)
+		art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		top.add_child(art)
+		var info := _vbox(6)
+		info.add_child(Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 14, Style.AMBER, true, true))
+		var nm := Style.label(str(o[0]), 28, Style.INK, true, true)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.custom_minimum_size.x = 260 if narrow else 220
+		info.add_child(nm)
+		var fp := Footprint.new()
+		fp.cells = Cargo.FOOTPRINTS[o[2]]
+		fp.color = col
+		info.add_child(fp)
+		info.add_child(Style.label("%d-cell crate" % fp.cells.size(), 14, Style.MUTED))
+		top.add_child(info)
+		v.add_child(top)
+		var times := Style.label("Transported %d time%s" % [n, "" if n == 1 else "s"], 24, Style.GREEN, true, true)
+		times.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(times)
+		var close := Style.button("Close", func(): _close())
+		v.add_child(close)
+		var c := CenterContainer.new()
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(panel)
+		card_layer.add_child(c)
+		main.sfx("ui_click")
+
+	func _close() -> void:
+		for c in card_layer.get_children():
+			c.queue_free()
+		card_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## A crate footprint drawn as little squares.
+class Footprint extends Control:
+	var cells: Array = []
+	var color := Color.WHITE
+	const C := 22
+
+	func _ready() -> void:
+		var mx := Vector2i.ZERO
+		for c in cells:
+			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
+		custom_minimum_size = Vector2((mx.x + 1) * C + 2, (mx.y + 1) * C + 2)
+		queue_redraw()
+
+	func _draw() -> void:
+		for c in cells:
+			var r := Rect2(Vector2(c.x * C + 1, c.y * C + 1), Vector2(C - 3, C - 3))
+			draw_rect(r, color)
+			draw_rect(r, color.darkened(0.45), false, 2.0)

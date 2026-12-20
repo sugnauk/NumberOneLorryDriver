@@ -1619,6 +1619,11 @@ func _finish() -> void:
 		if not playtest:
 			first = main.save.record_win(L.id, int(sim_result.turns), clockwork, place, edits)
 			main.save.store_draft(L.id, place)
+			var moved := []
+			for o in board.objects:
+				if o.has("id"):
+					moved.append(o.id)
+			main.save.record_transport(moved)
 		main.sfx("win")
 		board.celebrate()
 		var body := "Signed off in %d turns." % int(sim_result.turns)

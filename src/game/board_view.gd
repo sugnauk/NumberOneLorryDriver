@@ -903,6 +903,13 @@ func _holo(cells: Array, color: Color) -> Node3D:
 	return n
 
 
+const SPECIAL_UNITS := {
+	"crate": "sp_tall", "tall": "sp_tall", "arrow": "sp_arrow", "phase": "sp_phase", "toggle": "sp_toggle",
+	"wheel": "sp_wheel", "parcel": "sp_parcel", "crystal": "sp_crystal", "clock": "sp_clock",
+	"magnet": "sp_magnet", "contraband": "sp_contraband",
+}
+
+
 func _make_piece(i: int, ghost := false) -> Node3D:
 	var piece: Dictionary = L.pieces[i]
 	var root := Node3D.new()
@@ -930,76 +937,31 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 			_shadows(root, false)
 		body.add_child(_holo(cells, color))
 		return root
-	var cellset := {}
+	# special cargo: one detailed unit per cell (and per layer for tall loads),
+	# with the rule's tell on the lid; the glowing footprint ties the cells together
+	var unit_name: String = SPECIAL_UNITS.get(piece.kind, "sp_tall")
+	var h := int(piece.height)
+	var top := LAYER_H * h - 0.07
 	for off in cells:
-		cellset[off] = true
-	for off in cells:
-		for l in range(int(piece.height)):
-			var unit: Node3D
-			match piece.kind:
-				"parcel":
-					unit = _model("parcel")
-				"crystal":
-					unit = _model("crystal")
-				_:
-					unit = _model("crate")
-					_tint(unit, color)
+		for l in range(h):
+			var unit := _cargo_model(unit_name if h == 1 or piece.kind != "crate" else "sp_tall")
+			_tint(unit, color, "panel")
 			unit.position = Vector3(off.x, l * LAYER_H, off.y)
 			body.add_child(unit)
-			if piece.kind == "magnet" and l == 0:
-				body.add_child(_horseshoe(Vector3(off.x, LAYER_H - 0.06, off.y)))
-			if piece.kind == "wheel":
-				var w := _model("wheels")
-				w.position = Vector3(off.x, -0.04, off.y)
-				body.add_child(w)
-		# straps joining neighbouring cells of one piece so it reads as one load
-		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
-			if cellset.has(off + d) and piece.kind not in ["parcel", "crystal"]:
-				var strap := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				# a solid bridge across the gap so the piece reads as one load
-				bm.size = Vector3(0.66 if d.x == 0 else 0.2, 0.7 * piece.height, 0.2 if d.x == 0 else 0.66)
-				strap.mesh = bm
-				strap.material_override = _mat(color.darkened(0.08))
-				var mid := Vector3(off.x + d.x * 0.5, 0.36 * piece.height, off.y + d.y * 0.5)
-				strap.position = mid
-				body.add_child(strap)
-	var top := LAYER_H * int(piece.height) - 0.06
-	match piece.kind:
-		"arrow":
-			for off in cells:
-				var a := _model("arrow_sign")
+		match piece.kind:
+			"arrow":
+				var a := _cargo_model("sp_arrow_sign")
 				a.name = "arrow"
-				a.position = Vector3(off.x, top + 0.01, off.y)
+				a.position = Vector3(off.x, top, off.y)
 				a.rotation.y = -int(piece.dir) * PI / 2
 				body.add_child(a)
-		"contraband":
-			for off in cells:
-				# a tarpaulin over the crate and a stencilled question mark
-				var tarp := MeshInstance3D.new()
-				var tm := BoxMesh.new()
-				tm.size = Vector3(0.9, 0.05, 0.9)
-				tarp.mesh = tm
-				tarp.material_override = _mat(Color("#3d4a3a"))
-				tarp.position = Vector3(off.x, top + 0.02, off.y)
-				body.add_child(tarp)
-				var q := Label3D.new()
-				q.text = "?"
-				q.font_size = 120
-				q.pixel_size = 0.004
-				q.outline_size = 0
-				q.rotation.x = -PI / 2
-				q.modulate = Style.AMBER
-				q.position = Vector3(off.x, top + 0.06, off.y)
-				body.add_child(q)
-		"clock":
-			for off in cells:
-				var cf := _model("clock_face")
-				cf.position = Vector3(off.x, top + 0.0, off.y)
-				body.add_child(cf)
-		"parcel":
-			if int(piece.deliver) > 0:
-				for off in cells:
+			"phase":
+				var d := _cargo_model("sp_phase_disc")
+				d.position = Vector3(off.x, top, off.y)
+				d.rotation.y = PI if int(piece.phase) != 0 else 0.0
+				body.add_child(d)
+			"parcel":
+				if int(piece.deliver) > 0:
 					var tag := Label3D.new()
 					tag.text = str(int(piece.deliver))
 					tag.font_size = 110
@@ -1007,20 +969,9 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 					tag.outline_size = 18
 					tag.modulate = Style.AMBER
 					tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-					tag.position = Vector3(off.x, top + 0.25, off.y)
+					tag.position = Vector3(off.x, top + 0.35, off.y)
 					body.add_child(tag)
-		"phase", "toggle":
-			for off in cells:
-				var lbl := Label3D.new()
-				lbl.text = ("%d" % int(piece.phase)) if piece.kind == "phase" else "⇄"
-				if piece.kind == "phase":
-					lbl.text = "◐" if int(piece.phase) == 0 else "◑"
-				lbl.font_size = 120
-				lbl.pixel_size = 0.0035
-				lbl.rotation.x = -PI / 2
-				lbl.position = Vector3(off.x, top + 0.03, off.y)
-				lbl.modulate = Color(1, 1, 1, 0.9)
-				body.add_child(lbl)
+	body.add_child(_holo(cells, color))
 	if ghost:
 		_override_all(root, _mat(color, 0.45, 0.4))
 		_shadows(root, false)

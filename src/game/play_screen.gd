@@ -123,6 +123,8 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 	board.reduce_motion = bool(main.save.setting("reduce_motion", false))
 	board.night = int(L.chapter) == 10
 	board.build(L)
+	if not playtest:
+		board.drive_in()
 	# show recognisable cargo by name in the hold and in messages
 	for i in range(L.pieces.size()):
 		if not board.objects[i].is_empty():
@@ -1273,6 +1275,7 @@ func _on_card_down(k: int) -> void:
 func start_inspection() -> void:
 	if mode != "edit":
 		return
+	board.finish_drive()
 	for p in place:
 		if p == null:
 			_msg("Load every piece of cargo before the inspection.", Style.AMBER)
@@ -1578,6 +1581,12 @@ func _touch(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# any press while the lorry is still pulling in just parks it
+	if board.driving and ((event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed)
+			or (event is InputEventScreenTouch and event.pressed)):
+		board.finish_drive()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_touch(event)
 		return

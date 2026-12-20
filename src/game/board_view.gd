@@ -12,6 +12,11 @@ const M := "res://assets/models/"
 
 var L
 var static_root: Node3D
+var depot_root: Node3D        # the yard: ground, buildings, props (never moves)
+var lorry_root: Node3D        # the lorry and everything on it (drives in)
+var driving := false
+var _drive_tween: Tween
+var _smoke: CPUParticles3D
 var cargo_root: Node3D
 var insp_root: Node3D
 var fx_root: Node3D
@@ -151,17 +156,27 @@ func build(level) -> void:
 	spin_nodes.clear()
 	belt_nodes.clear()
 	wall_nodes.clear()
+	driving = false
+	depot_root = Node3D.new()
+	lorry_root = Node3D.new()
+	lorry_root.name = "lorry"
 	static_root = Node3D.new()
 	cargo_root = Node3D.new()
 	insp_root = Node3D.new()
 	fx_root = Node3D.new()
 	trail_root = Node3D.new()
 	ghost_root = Node3D.new()
-	for n in [static_root, trail_root, cargo_root, insp_root, fx_root, ghost_root]:
-		add_child(n)
+	add_child(depot_root)
+	add_child(lorry_root)
+	add_child(fx_root)
+	for n in [static_root, trail_root, cargo_root, insp_root, ghost_root]:
+		lorry_root.add_child(n)
 	_build_trailer()
-	_build_depot()
 	_build_tiles()
+	var trailer_static := static_root
+	static_root = depot_root
+	_build_depot()
+	static_root = trailer_static
 	_build_pieces()
 	_build_inspectors()
 	hover_mesh = MeshInstance3D.new()
@@ -170,9 +185,9 @@ func build(level) -> void:
 	hover_mesh.mesh = pm
 	hover_mesh.material_override = _mat(Style.AMBER, 0.35, 0.6, true)
 	hover_mesh.visible = false
-	add_child(hover_mesh)
+	lorry_root.add_child(hover_mesh)
 	focus_root = Node3D.new()
-	add_child(focus_root)
+	lorry_root.add_child(focus_root)
 
 
 ## Middle of the trailer's load space (doors excluded, so an exit on one
@@ -373,30 +388,75 @@ func _build_puddles() -> void:
 
 
 func _build_rain() -> void:
+	# keep the drops and splashes off the trailer so the puzzle stays readable
+	var keep_out := Rect2(-2.0, -1.6, L.w + 3.4, L.h + 3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var tops := PackedVector3Array()
+	var floor_pts := PackedVector3Array()
+	while tops.size() < 260:
+		var p := Vector2(rng.randf_range(-12.0, L.w + 12.0), rng.randf_range(-10.0, L.h + 10.0))
+		if keep_out.has_point(p):
+			continue
+		tops.append(Vector3(p.x - 2.2, 6.0, p.y - 0.9))   # start up-wind so the drop lands on p
+		floor_pts.append(Vector3(p.x, -1.33, p.y))
+	var wind := Vector3(0.34, -1.0, 0.14).normalized()
+	var speed := 16.0
 	var rain := CPUParticles3D.new()
 	rain.name = "rain"
-	rain.amount = 700
-	rain.lifetime = 0.9
+	rain.amount = 260
+	rain.lifetime = 7.36 / (speed * -wind.y)            # from the top to the ground, then gone
 	rain.preprocess = 1.0
-	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents = Vector3(L.w * 0.5 + 9.0, 0.2, L.h * 0.5 + 8.0)
-	rain.position = Vector3(L.w * 0.5, 7.0, L.h * 0.5)
-	rain.direction = Vector3(0.12, -1, 0.05)
-	rain.spread = 2.0
-	rain.gravity = Vector3(0, -6, 0)
-	rain.initial_velocity_min = 9.0
-	rain.initial_velocity_max = 11.0
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	rain.emission_points = tops
+	rain.direction = wind
+	rain.spread = 0.0
+	rain.gravity = Vector3.ZERO
+	rain.initial_velocity_min = speed
+	rain.initial_velocity_max = speed
+	rain.particle_flag_align_y = true                   # streaks point along the fall
 	rain.local_coords = false
 	var drop := BoxMesh.new()
-	drop.size = Vector3(0.012, 0.32, 0.012)
+	drop.size = Vector3(0.018, 0.55, 0.018)
 	var dm := StandardMaterial3D.new()
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.albedo_color = Color(0.82, 0.88, 0.95, 0.35)
+	dm.albedo_color = Color(0.78, 0.86, 0.95, 0.22)
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop.material = dm
 	rain.mesh = drop
 	fx_root.add_child(rain)
-
+	# little rings where the drops hit the ground
+	var splash := CPUParticles3D.new()
+	splash.name = "splashes"
+	splash.amount = 120
+	splash.lifetime = 0.45
+	splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	splash.emission_points = floor_pts
+	splash.gravity = Vector3.ZERO
+	splash.initial_velocity_min = 0.0
+	splash.initial_velocity_max = 0.0
+	splash.local_coords = false
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.2))
+	curve.add_point(Vector2(1, 1.0))
+	splash.scale_amount_curve = curve
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.5))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
+	splash.color_ramp = fade
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.1
+	ring.outer_radius = 0.13
+	ring.rings = 12
+	ring.ring_segments = 4
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.vertex_color_use_as_albedo = true
+	rm.albedo_color = Color(0.8, 0.88, 0.95, 1.0)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material = rm
+	splash.mesh = ring
+	fx_root.add_child(splash)
 
 func _build_tiles() -> void:
 	for y in range(L.h):
@@ -1137,8 +1197,78 @@ func show_trail(history: Array, upto: int, enabled: bool) -> void:
 			prev = p
 
 
+## The lorry drives into the yard and pulls up, nose dipping as it brakes.
+func drive_in(duration := 2.4) -> void:
+	if reduce_motion or lorry_root == null:
+		return
+	driving = true
+	var start := Vector3(L.w + 26.0, 0, 0)
+	lorry_root.position = start
+	_smoke = CPUParticles3D.new()
+	_smoke.amount = 40
+	_smoke.lifetime = 1.4
+	_smoke.local_coords = false
+	_smoke.direction = Vector3(0.2, 1, 0)
+	_smoke.spread = 25.0
+	_smoke.gravity = Vector3(0, 0.6, 0)
+	_smoke.initial_velocity_min = 0.6
+	_smoke.initial_velocity_max = 1.1
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.4))
+	sc.add_point(Vector2(1, 1.6))
+	_smoke.scale_amount_curve = sc
+	var g := Gradient.new()
+	g.set_color(0, Color(0.55, 0.55, 0.58, 0.55))
+	g.set_color(1, Color(0.6, 0.6, 0.62, 0.0))
+	_smoke.color_ramp = g
+	var puff := SphereMesh.new()
+	puff.radius = 0.14
+	puff.height = 0.28
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.vertex_color_use_as_albedo = true
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff.material = pm
+	_smoke.mesh = puff
+	var box := inner_box()
+	# top of the exhaust stack on the new cab model
+	_smoke.position = Vector3(box.position.x - 2.6 + 0.72, -1.35 + 2.85, (box.position.y + box.end.y - 1) * 0.5 - 0.95)
+	lorry_root.add_child(_smoke)
+	if _drive_tween:
+		_drive_tween.kill()
+	_drive_tween = create_tween()
+	_drive_tween.tween_property(lorry_root, "position", Vector3.ZERO, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# brake: pitch the whole lorry forward a touch, then settle
+	_drive_tween.tween_property(lorry_root, "rotation:z", 0.012, 0.12).set_ease(Tween.EASE_OUT)
+	_drive_tween.tween_property(lorry_root, "rotation:z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_callback(_drive_done)
+
+
+func finish_drive() -> void:
+	if not driving:
+		return
+	if _drive_tween:
+		_drive_tween.kill()
+	lorry_root.position = Vector3.ZERO
+	lorry_root.rotation = Vector3.ZERO
+	_drive_done()
+
+
+func _drive_done() -> void:
+	driving = false
+	if _smoke and is_instance_valid(_smoke):
+		_smoke.emitting = false
+		var s := _smoke
+		get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(s): s.queue_free())
+	_smoke = null
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	if driving:
+		# engine rumble while rolling
+		var t := lorry_root.position.x
+		lorry_root.position.y = absf(sin(_time * 22.0)) * 0.012 * clampf(t / 6.0, 0.0, 1.0)
 	if reduce_motion:
 		return
 	for k in range(insp_nodes.size()):

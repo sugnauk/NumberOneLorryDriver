@@ -109,6 +109,7 @@ var focus_piece := -1              # loaded piece showing the floating Rotate / 
 var press_piece := -1              # loaded piece under a press that may become a drag
 var clear_armed := false           # Clear all waits for a second press
 var undo_btn: Button
+var bar_name: Label
 var clear_btn: Button
 var _focus_key := ""
 const DRAG_LIFT := Vector2(0, -70)  # touch drags hold the piece above the finger
@@ -243,7 +244,10 @@ func _build_ui() -> void:
 	left_scroll.add_child(insp_panel)
 	_build_programs()
 	# --- right: the cargo hold
+	# the cargo hold is kept (keyboard and tests use it) but hidden: the dock
+	# beside the lorry is where cargo waits, and its tools float over the piece
 	right_panel = _panel(292)
+	right_panel.visible = false
 	add_child(right_panel)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
@@ -263,9 +267,7 @@ func _build_ui() -> void:
 	rotate_btn = Style.button("⟳ Rotate", func(): rotate_any(), "Rotate the held or last loaded piece (R, or right-click on the trailer)")
 	undo_btn = Style.button("↶ Undo", func(): undo(), "Undo the last change (Z)")
 	clear_btn = Style.button("Clear all", func(): _clear_pressed(), "Send every piece back to the hold (press twice)")
-	for b in [rotate_btn, undo_btn, clear_btn]:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hold_tools.add_child(b)
+	hold_tools.add_child(rotate_btn)
 	rv.add_child(hold_tools)
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
@@ -274,7 +276,11 @@ func _build_ui() -> void:
 	info_label.add_theme_font_size_override("normal_font_size", 15)
 	info_label.add_theme_color_override("default_color", Style.MUTED)
 	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rv.add_child(info_label)
+	info_label.custom_minimum_size = Vector2(0, 0)
+	info_label.scroll_active = false
+	info_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	info_label.add_theme_constant_override("outline_size", 6)
+	info_label.add_theme_color_override("default_color", Style.INK)
 	_build_hold()
 	# --- bottom: action bars
 	var bottom := VBoxContainer.new()
@@ -288,6 +294,7 @@ func _build_ui() -> void:
 	message_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	message_label.add_theme_constant_override("outline_size", 6)
 	bottom.add_child(message_label)
+	bottom.add_child(info_label)
 	var bar_panel := _panel()
 	bottom.add_child(bar_panel)
 	var bars := HBoxContainer.new()
@@ -301,6 +308,8 @@ func _build_ui() -> void:
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
 	Style.chunky(run_btn, Style.AMBER, Style.BG, 12, 6, 18)
 	run_btn.add_theme_font_size_override("font_size", 22)
+	edit_bar.add_child(undo_btn)
+	edit_bar.add_child(clear_btn)
 	edit_bar.add_child(run_btn)
 	play_bar = HFlowContainer.new()
 	play_bar.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -364,10 +373,13 @@ func _build_ui() -> void:
 	var pb := HBoxContainer.new()
 	pb.add_theme_constant_override("separation", 6)
 	piece_bar.add_child(pb)
-	var rot_b := Style.button("⟳ Rotate", func(): rotate_placed(focus_piece), "Turn this piece where it stands (R)")
+	bar_name = Style.label("", 15, Style.INK, true)
+	bar_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pb.add_child(bar_name)
+	var rot_b := Style.button("⟳ Rotate", func(): _bar_rotate(), "Turn this piece (R)")
 	Style.chunky(rot_b, Style.AMBER, Style.BG)
 	pb.add_child(rot_b)
-	putback_btn = Style.button("✕ Put back", func(): return_to_hold(focus_piece), "Send this piece back to the hold (Delete)")
+	putback_btn = Style.button("✕ Put back", func(): _bar_putback(), "Send this piece back to the dock (Delete)")
 	pb.add_child(putback_btn)
 	piece_bar.visible = false
 	add_child(piece_bar)
@@ -473,9 +485,8 @@ func _do_layout() -> void:
 		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		var hold_h: float = ceili(float(hold_cards.size()) / fit[1]) * (fit[0] + 8)
 		hold_scroll.custom_minimum_size = Vector2(0, hold_h)
-		info_label.custom_minimum_size = Vector2(0, 0)
-		info_label.visible = true
-		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24 + 52
+		info_label.visible = false
+		var panel_h := 0.0  # the hold is hidden: cargo waits on the dock
 		right_panel.offset_bottom = -bottom_h
 		right_panel.offset_top = -bottom_h - panel_h
 		free = Rect2(0, top_h + prog_h + 16, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 16))
@@ -484,7 +495,7 @@ func _do_layout() -> void:
 		var lw := 250.0 if compact else 300.0
 		var avail0 := vp.y - top_h - bottom_h - 8
 		var info_h := 60.0 if not compact else 0.0
-		info_label.visible = not compact
+		info_label.visible = not compact and mode == "edit"
 		var fit := _fit_cards(hold_cards.size(), (vp.x * 0.4 - 44) if compact else 3.0 * card_step,
 			avail0 - 40 - info_h - 30 - 52, card)
 		var rw := maxf(fit[1] * (fit[0] + 8) + 44.0, 3 * 52 + 44.0)
@@ -505,11 +516,11 @@ func _do_layout() -> void:
 		hold_grid.columns = fit[1]
 		_size_cards(fit[0])
 		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		info_label.custom_minimum_size = Vector2(rw - 32, info_h)
+		info_label.custom_minimum_size = Vector2(minf(620.0, vp.x - 2 * m), 0)
 		var rows := ceili(float(hold_cards.size()) / fit[1])
 		hold_scroll.custom_minimum_size = Vector2(0, rows * (fit[0] + 8))
 		if compact:
-			free = Rect2(lw + m, top_h, vp.x - lw - rw - 4 * m, vp.y - top_h - bottom_h)
+			free = Rect2(lw + m, top_h, vp.x - lw - 2 * m, vp.y - top_h - bottom_h)
 	bubble.offset_left = m
 	bubble.offset_bottom = bubble_bottom
 	bubble.offset_top = bubble_bottom - 90
@@ -577,9 +588,13 @@ func _one_line(box: Container, sep: float) -> float:
 
 
 func _fit_size(aspect: float) -> float:
+	# isometric footprint at 45° yaw / 35° pitch: width ~ (w + h)·0.71 across,
+	# height ~ that ·0.57 plus the walls, cab and inspectors standing up
 	var vs: Vector2i = board.view_size()
-	var diag := sqrt(float(vs.x * vs.x + vs.y * vs.y))
-	return maxf(diag * 0.78, (diag * 1.25) / maxf(aspect, 0.4)) + 1.0
+	var span := (vs.x + 2.0 + vs.y) * 0.707
+	var need_h := span * 0.574 + 2.6
+	var need_w := span + 1.2
+	return maxf(need_h, need_w / maxf(aspect, 0.3))
 
 
 func _subtitle() -> String:
@@ -711,12 +726,12 @@ func _refresh_hold() -> void:
 			waiting += 1
 	if selected >= 0:
 		var piece: Dictionary = L.pieces[mov[selected]]
-		info_label.text = "[b][color=#eef1ea]%s[/color][/b]\n%s\n[color=#6f7c86]%s[/color]" % [
+		info_label.text = "[b][color=#eef1ea]%s[/color][/b] · %s\n[color=#6f7c86]%s[/color]" % [
 			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, ""),
-			"Tap the trailer to load it, or drag the card there" if touch_mode else "Right-click or R rotates where you're pointing · Esc puts it back"]
+			"Tap the trailer to load it" if touch_mode else "Click the trailer to load it · R or right-click turns it · Esc puts it down"]
 	elif waiting > 0:
-		info_label.text = "%d piece%s still on the dock. %s\n[color=#6f7c86]Tap ⟳ on a card to turn it first. Every piece must be loaded.[/color]" % [
-			waiting, "" if waiting == 1 else "s", "Drag one onto the trailer." if touch_mode else "Drag one onto the trailer, or click it then a floor tile."]
+		info_label.text = "%d piece%s still on the dock. %s" % [
+			waiting, "" if waiting == 1 else "s", "Tap one to pick it up, or drag it onto the trailer." if touch_mode else "Drag one onto the trailer, or click it then a floor tile."]
 	else:
 		info_label.text = "[color=#64c08a]All cargo loaded.[/color] Begin the inspection when ready."
 	if run_btn:
@@ -991,6 +1006,7 @@ func _show_edit_board() -> void:
 	board.set_selected(-1)
 	board.held_piece = mov[selected] if selected >= 0 and place[selected] != null else -1
 	board.lifted_piece = mov[selected] if selected >= 0 and place[selected] == null else -1
+	board.lifted_rot = hand_rot[selected] if selected >= 0 else 0
 	board.show_edit(_full_place(), solid)
 	_update_ghost()
 
@@ -1111,7 +1127,7 @@ func rotate_held(step: int) -> void:
 	hand_rot[selected] = posmod(hand_rot[selected] + step, 4)
 	main.sfx("rotate")
 	_refresh_hold()
-	_update_ghost()
+	_show_edit_board()
 
 
 ## Whether turning piece i changes anything (a 1x1 plain crate looks the same).
@@ -1398,6 +1414,24 @@ func _update_piece_bar() -> void:
 	var show := mode == "edit" and focus_piece >= 0 and focus_piece < place.size() \
 		and place[focus_piece] != null and selected < 0 and not dragging \
 		and not pinching and not result_panel.visible and not hinted.has(focus_piece)
+	# a piece picked up off the dock gets the same bar, over its pallet
+	var on_dock: bool = mode == "edit" and selected >= 0 and place[selected] == null and not pinching \
+		and not result_panel.visible and board.dock_rects.has(mov[selected]) \
+		and not (dragging and get_viewport().get_mouse_position().distance_to(press_pos) > 12.0)
+	if on_dock:
+		var r: Rect2 = board.dock_rects[mov[selected]]
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for corner in [r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)]:
+			for y in [board.DOCK_Y, board.DOCK_Y + 1.2]:
+				var p: Vector2 = rig.cam.unproject_position(board.to_global(Vector3(corner.x, y, corner.y)))
+				lo = lo.min(p)
+				hi = hi.max(p)
+		bar_name.text = str(L.pieces[mov[selected]].get("label", Style.KIND_NAMES.get(L.pieces[mov[selected]].kind, "Cargo")))
+		putback_btn.text = "✕"
+		putback_btn.tooltip_text = "Put it down (Esc)"
+		_place_bar(lo, hi)
+		piece_bar.visible = true
 	if show:
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
@@ -1405,6 +1439,9 @@ func _update_piece_bar() -> void:
 			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c, int(place[focus_piece].layer))))
 			lo = lo.min(p)
 			hi = hi.max(p)
+		bar_name.text = str(L.pieces[mov[focus_piece]].get("label", Style.KIND_NAMES.get(L.pieces[mov[focus_piece]].kind, "Cargo")))
+		putback_btn.text = "✕ Put back"
+		putback_btn.tooltip_text = "Send this piece back to the dock (Delete)"
 		var sz := piece_bar.get_combined_minimum_size()
 		var vp := get_viewport_rect().size
 		var at := Vector2((lo.x + hi.x) * 0.5 - sz.x * 0.5, lo.y - sz.y - 40)
@@ -1414,11 +1451,35 @@ func _update_piece_bar() -> void:
 		at.y = clampf(at.y, 8, vp.y - sz.y - 8)
 		piece_bar.position = at
 		piece_bar.size = sz
-	piece_bar.visible = show
+	piece_bar.visible = show or on_dock
 	var key := str(focus_piece, place[focus_piece]) if show else ""
 	if key != _focus_key:
 		_focus_key = key
 		board.show_focus(L.cells_of(mov[focus_piece], place[focus_piece]) if show else [], int(place[focus_piece].layer) if show else 0)
+
+
+func _place_bar(lo: Vector2, hi: Vector2) -> void:
+	var sz := piece_bar.get_combined_minimum_size()
+	var vp := get_viewport_rect().size
+	var at := Vector2((lo.x + hi.x) * 0.5 - sz.x * 0.5, lo.y - sz.y - 12)
+	if at.y < 8:
+		at.y = hi.y + 12
+	piece_bar.position = Vector2(clampf(at.x, 8, vp.x - sz.x - 8), clampf(at.y, 8, vp.y - sz.y - 8))
+	piece_bar.size = sz
+
+
+func _bar_rotate() -> void:
+	if selected >= 0:
+		rotate_held(1)
+	else:
+		rotate_placed(focus_piece)
+
+
+func _bar_putback() -> void:
+	if selected >= 0:
+		select_piece(selected)  # put it down again
+	else:
+		return_to_hold(focus_piece)
 
 
 func _update_clock() -> void:

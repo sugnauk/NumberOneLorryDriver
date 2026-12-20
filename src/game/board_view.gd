@@ -50,6 +50,7 @@ var dock_end := 0.0              # far edge (z) of the dock rows
 var dock_wide := 0.0
 var held_piece := -1             # picked up off the trailer: hidden while held
 var lifted_piece := -1           # picked up off the dock: raised on its pallet
+var lifted_rot := 0              # ...and turned the way it will go in
 var _docked := {}                # piece index -> bool, on the dock as last shown
 var _targets := {}               # piece index -> Transform3D it should rest at
 var _anims := {}                 # piece index -> {from, t}
@@ -1100,6 +1101,10 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 				var dt: Transform3D = dock_slots[i]
 				if i == lifted_piece:
 					dt.origin.y += 0.3
+					var r: Rect2 = dock_rects[i]
+					var ctr := Vector3(r.get_center().x - 0.0, 0, r.get_center().y)
+					var turn := Transform3D(Basis(Vector3.UP, -lifted_rot * PI / 2), Vector3.ZERO)
+					dt = Transform3D(Basis(), ctr) * turn * Transform3D(Basis(), -ctr) * dt
 				_set_target(i, dt, true)
 				_set_ghostly(i, false)
 			else:

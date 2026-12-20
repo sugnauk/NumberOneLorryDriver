@@ -55,6 +55,16 @@ PALETTE = {
     "brown_hair": (0.30, 0.20, 0.12),
     "grey_hair": (0.70, 0.70, 0.70),
     "led": (0.20, 0.90, 1.00),
+    "shirt_blue": (0.25, 0.42, 0.72),
+    "silver": (0.85, 0.87, 0.90),
+    "lanyard_red": (0.85, 0.20, 0.20),
+    "lanyard_green": (0.20, 0.65, 0.35),
+    "lanyard_blue": (0.15, 0.45, 0.85),
+    "tan": (0.82, 0.55, 0.28),
+    "dog_black": (0.16, 0.12, 0.10),
+    "cream": (0.97, 0.94, 0.86),
+    "blush": (0.95, 0.60, 0.55),
+    "medal_blue": (0.20, 0.35, 0.75),
 }
 
 _materials = {}
@@ -82,7 +92,9 @@ def mat(name, rough=0.7, metal=0.0, emit=0.0, alpha=1.0):
     return m
 
 
-def reset():
+def reset(fine=False):
+    global FINE
+    FINE = fine
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _materials.clear()
 
@@ -108,26 +120,51 @@ def box(size, loc, material, bevel=0.0, name="box"):
     return assign(o, material)
 
 
+# Character and cargo builders turn this on: rounder, smooth-shaded curves.
+FINE = False
+
+
 def cyl(radius, depth, loc, material, verts=12, rot=(0, 0, 0), name="cyl"):
+    if FINE:
+        verts = max(verts, min(32, verts * 2))
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
+    if FINE:
+        smooth_sides(o)
     return assign(o, material)
 
 
-def sphere(radius, loc, material, segs=12, rings=8, scale=(1, 1, 1), name="sph"):
+def sphere(radius, loc, material, segs=12, rings=8, scale=(1, 1, 1), name="sph", smooth=False):
+    if FINE:
+        segs, rings, smooth = max(segs, 16), max(rings, 10), True
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=radius, location=loc)
     o = bpy.context.active_object
     o.name = name
     o.scale = scale
     bpy.ops.object.transform_apply(scale=True)
+    if smooth:
+        for p in o.data.polygons:
+            p.use_smooth = True
     return assign(o, material)
 
 
+def smooth_sides(o):
+    """Smooth-shade a cylinder's round sides but keep its flat caps crisp."""
+    bpy.ops.object.transform_apply(rotation=True, scale=True)
+    for p in o.data.polygons:
+        p.use_smooth = len(p.vertices) == 4
+    return o
+
+
 def cone(r1, r2, depth, loc, material, verts=12, rot=(0, 0, 0), name="cone"):
+    if FINE:
+        verts = max(verts, min(32, verts * 2))
     bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.name = name
+    if FINE:
+        smooth_sides(o)
     return assign(o, material)
 
 
@@ -168,8 +205,9 @@ def export(name, join=True, smooth=False):
         objs = [bpy.context.active_object]
     for o in objs:
         o.name = name
-        for p in o.data.polygons:
-            p.use_smooth = smooth
+        if smooth is not None:
+            for p in o.data.polygons:
+                p.use_smooth = smooth
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=False,
@@ -504,21 +542,44 @@ def build_forklift():
 # Facing +X. Body is a rounded tin-toy figure on a wind-up base.
 # ---------------------------------------------------------------------------
 
-def inspector_body(coat, trim, skin="skin"):
-    cyl(0.2, 0.08, (0, 0, 0.04), mat("steel_dark"), verts=16)                    # base disc
-    cyl(0.17, 0.14, (0, 0, 0.13), mat("brass", metal=0.7, rough=0.3), verts=16)  # clockwork drum
+def inspector_body(coat, trim, skin="skin", buttons="brass"):
+    brass = mat("brass", metal=0.8, rough=0.3)
+    # wind-up stand: rimmed base, toothed clockwork drum
+    smooth_sides(cyl(0.2, 0.08, (0, 0, 0.04), mat("steel_dark"), verts=28))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.195, minor_radius=0.012, location=(0, 0, 0.08), major_segments=28, minor_segments=6)
+    assign(bpy.context.active_object, brass)
+    smooth_sides(cyl(0.15, 0.14, (0, 0, 0.13), brass, verts=24))
+    for i in range(14):
+        a = i * math.tau / 14
+        o = box((0.03, 0.025, 0.12), (math.cos(a) * 0.155, math.sin(a) * 0.155, 0.13), brass)
+        o.rotation_euler = (0, 0, a)
+    # shoes peeking out under the coat
+    for cy in (-1, 1):
+        box((0.15, 0.085, 0.05), (0.05, cy * 0.075, 0.225), mat("black", rough=0.3), bevel=0.02)
     box((0.26, 0.34, 0.42), (0, 0, 0.42), mat(coat), bevel=0.06)                  # torso
     box((0.27, 0.36, 0.06), (0, 0, 0.27), mat(trim))                                # hem / belt
+    box((0.02, 0.06, 0.045), (0.138, 0, 0.27), brass)                                # buckle
+    box((0.22, 0.28, 0.05), (0, 0, 0.635), mat(coat), bevel=0.02)                   # collar
+    for z in (0.36, 0.45, 0.54):                                                     # buttons
+        sphere(0.014, (0.132, 0, z), mat(buttons, metal=0.6, rough=0.3), segs=8, rings=5)
     for cy in (-1, 1):
-        box((0.1, 0.09, 0.32), (0.02, cy * 0.22, 0.43), mat(coat), bevel=0.03)     # arms
-        sphere(0.05, (0.04, cy * 0.22, 0.26), mat(skin), segs=8, rings=6)          # hands
-    sphere(0.15, (0, 0, 0.76), mat(skin), segs=14, rings=10)                       # head
-    sphere(0.025, (0.14, 0.05, 0.78), mat("black"), segs=6, rings=4)               # eyes
-    sphere(0.025, (0.14, -0.05, 0.78), mat("black"), segs=6, rings=4)
-    sphere(0.03, (0.155, 0, 0.73), mat(skin), segs=6, rings=4)                     # nose
+        sphere(0.06, (0, cy * 0.19, 0.6), mat(coat), segs=12, rings=8, smooth=True)          # shoulder
+        box((0.1, 0.09, 0.3), (0.02, cy * 0.22, 0.44), mat(coat), bevel=0.03)                # arm
+        box((0.105, 0.095, 0.04), (0.02, cy * 0.22, 0.3), mat(trim), bevel=0.01)             # cuff
+        sphere(0.052, (0.04, cy * 0.22, 0.255), mat(skin), segs=12, rings=8, smooth=True)    # hand
+        box((0.02, 0.025, 0.05), (0.07, cy * 0.2, 0.27), mat(skin), bevel=0.008)             # thumb
+    smooth_sides(cyl(0.06, 0.06, (0, 0, 0.665), mat(skin), verts=14))                   # neck
+    sphere(0.15, (0, 0, 0.76), mat(skin), segs=22, rings=14, smooth=True)              # head
+    for cy in (-1, 1):
+        sphere(0.04, (0, cy * 0.148, 0.76), mat(skin), segs=10, rings=6, scale=(0.7, 0.45, 1), smooth=True)  # ears
+        sphere(0.026, (0.133, cy * 0.05, 0.785), mat("white"), segs=10, rings=6, smooth=True)                # eye whites
+        sphere(0.017, (0.152, cy * 0.05, 0.785), mat("black"), segs=8, rings=5, smooth=True)                 # pupils
+        sphere(0.024, (0.13, cy * 0.085, 0.725), mat("blush"), segs=8, rings=5, scale=(0.5, 1, 0.7), smooth=True)  # cheeks
+    sphere(0.03, (0.155, 0, 0.74), mat(skin), segs=10, rings=6, smooth=True)                                 # nose
     # wind-up key on the back
-    cyl(0.02, 0.12, (-0.18, 0, 0.45), mat("brass", metal=0.8, rough=0.3), verts=6, rot=(0, math.pi / 2, 0))
-    box((0.02, 0.16, 0.06), (-0.25, 0, 0.45), mat("brass", metal=0.8, rough=0.3))
+    smooth_sides(cyl(0.02, 0.12, (-0.18, 0, 0.45), brass, verts=8, rot=(0, math.pi / 2, 0)))
+    for cy in (-1, 1):
+        smooth_sides(cyl(0.045, 0.02, (-0.25, cy * 0.045, 0.45), brass, verts=14, rot=(0, math.pi / 2, 0)))
 
 
 def clipboard(x=0.12, y=-0.24):
@@ -526,68 +587,139 @@ def clipboard(x=0.12, y=-0.24):
     box((0.022, 0.13, 0.15), (x + 0.045, y, 0.35), mat("white"))
 
 
-def build_inspectors():
-    # The Rookie: hi-vis tabard, oversized cap, eager.
-    reset()
-    inspector_body("hivis", "navy")
-    cyl(0.16, 0.08, (0, 0, 0.89), mat("navy"), verts=14)
-    box((0.14, 0.26, 0.02), (0.14, 0, 0.86), mat("navy"))
-    clipboard()
-    export("inspector_rookie")
+def vest(colour):
+    """A hi-vis tabard over the coat, with two reflective bands."""
+    box((0.28, 0.37, 0.3), (0, 0, 0.45), mat(colour, rough=0.45), bevel=0.04)
+    for z in (0.38, 0.5):
+        box((0.285, 0.375, 0.03), (0, 0, z), mat("silver", metal=0.6, rough=0.25))
 
-    # The Jobsworth: peaked officer cap, moustache, orange tabard.
-    reset()
-    inspector_body("hivis_orange", "navy")
-    cyl(0.17, 0.1, (0, 0, 0.9), mat("navy"), verts=14)
-    cyl(0.12, 0.02, (0.09, 0, 0.86), mat("black"), verts=12)
-    box((0.03, 0.1, 0.04), (0.17, 0, 0.91), mat("brass", metal=0.8, rough=0.3))
-    box((0.03, 0.14, 0.03), (0.15, 0, 0.705), mat("brown_hair"))
-    clipboard()
-    export("inspector_jobsworth")
 
-    # The Perfectionist: bowler hat, round glasses, grey suit, ruler.
-    reset()
+def mouth(kind, skin="skin"):
+    if kind == "smile":
+        box((0.02, 0.08, 0.02), (0.145, 0, 0.705), mat("black"))
+        for cy in (-1, 1):
+            box((0.02, 0.02, 0.025), (0.145, cy * 0.045, 0.715), mat("black"))
+    elif kind == "frown":
+        box((0.02, 0.08, 0.02), (0.145, 0, 0.7), mat("black"))
+        for cy in (-1, 1):
+            box((0.02, 0.02, 0.025), (0.145, cy * 0.045, 0.69), mat("black"))
+    else:
+        box((0.02, 0.06, 0.018), (0.145, 0, 0.705), mat("black"))
+
+
+def build_rookie():
+    # The Rookie: blue cap, blue shirt, hi-vis vest, three lanyards, always smiling.
+    reset(fine=True)
+    inspector_body("shirt_blue", "navy")
+    vest("hivis")
+    cyl(0.16, 0.08, (0, 0, 0.89), mat("shirt_blue"), verts=14)
+    sphere(0.155, (0, 0, 0.88), mat("shirt_blue"), segs=12, rings=6, scale=(1, 1, 0.55))
+    box((0.16, 0.26, 0.02), (0.15, 0, 0.86), mat("shirt_blue"))
+    mouth("smile")
+    for cy in (-1, 1):                                                          # tufts under the cap
+        sphere(0.05, (-0.04, cy * 0.12, 0.84), mat("brown_hair"), segs=10, rings=6, scale=(1.2, 0.6, 0.8), smooth=True)
+    box((0.012, 0.012, 0.08), (0.13, 0.1, 0.53), mat("lanyard_blue"))         # pen in the top pocket
+    box((0.01, 0.06, 0.05), (0.143, 0.1, 0.5), mat("hivis"))
+    # three lanyards hanging from the neck, each with its pass
+    for i, (col, cy) in enumerate((("lanyard_red", -0.06), ("lanyard_green", 0.0), ("lanyard_blue", 0.06))):
+        box((0.01, 0.018, 0.18), (0.148, cy, 0.53 - i * 0.02), mat(col))
+        box((0.012, 0.05, 0.065), (0.152, cy, 0.42 - i * 0.03), mat("white"))
+    clipboard()
+    export("inspector_rookie", smooth=None)
+
+
+def build_jobsworth():
+    # The Jobsworth: white hard hat, orange vest, clipboard held out, permanent frown.
+    reset(fine=True)
+    inspector_body("navy", "navy")
+    vest("hivis_orange")
+    sphere(0.16, (0, 0, 0.87), mat("white", rough=0.35), segs=14, rings=8, scale=(1.05, 1, 0.75))
+    cyl(0.2, 0.02, (0.02, 0, 0.84), mat("white", rough=0.35), verts=16)
+    box((0.3, 0.03, 0.03), (0, 0, 0.98), mat("white", rough=0.35))             # ridge
+    box((0.03, 0.14, 0.03), (0.15, 0, 0.73), mat("brown_hair"))                # moustache
+    mouth("frown")
+    for cy in (-1, 1):                                                          # heavy, cross eyebrows
+        box((0.02, 0.035, 0.02), (0.148, cy * 0.035, 0.815), mat("brown_hair"))
+        box((0.02, 0.035, 0.02), (0.145, cy * 0.07, 0.83), mat("brown_hair"))
+    # clipboard held out in front, pen ready
+    box((0.2, 0.02, 0.25), (0.2, -0.12, 0.45), mat("wood_dark"))
+    box((0.17, 0.022, 0.2), (0.2, -0.13, 0.44), mat("white"))
+    box((0.012, 0.012, 0.16), (0.22, -0.15, 0.5), mat("seal_red"))
+    export("inspector_jobsworth", smooth=None)
+
+
+def build_perfectionist():
+    # The Perfectionist: bowler hat, round glasses, grey suit, stopwatch for exact timing.
+    reset(fine=True)
     inspector_body("grey_suit", "white")
+    box((0.02, 0.04, 0.2), (0.135, 0, 0.48), mat("black"))                     # thin black tie
     sphere(0.14, (0, 0, 0.9), mat("black"), segs=12, rings=8, scale=(1, 1, 0.7))
     cyl(0.2, 0.02, (0, 0, 0.87), mat("black"), verts=16)
     for cy in (-1, 1):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.04, minor_radius=0.008, location=(0.15, cy * 0.05, 0.78),
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.045, minor_radius=0.01, location=(0.15, cy * 0.055, 0.78),
                                          rotation=(0, math.pi / 2, 0))
-        assign(bpy.context.active_object, mat("brass", metal=0.8, rough=0.3))
-    box((0.02, 0.03, 0.35), (0.12, -0.25, 0.4), mat("yellow_paint"))
-    export("inspector_perfectionist")
+        assign(bpy.context.active_object, mat("black"))
+    box((0.012, 0.03, 0.01), (0.152, 0, 0.785), mat("black"))                  # bridge
+    mouth("flat")
+    # stopwatch in the right hand
+    cyl(0.07, 0.03, (0.1, 0.24, 0.3), mat("brass", metal=0.8, rough=0.3), verts=16, rot=(0, math.pi / 2, 0))
+    cyl(0.058, 0.032, (0.103, 0.24, 0.3), mat("cream"), verts=16, rot=(0, math.pi / 2, 0))
+    box((0.04, 0.005, 0.04), (0.12, 0.24, 0.32), mat("black"))
+    cyl(0.015, 0.03, (0.1, 0.24, 0.385), mat("brass", metal=0.8, rough=0.3), verts=8)
+    export("inspector_perfectionist", smooth=None)
 
-    # The Veteran: flat cap, grey whiskers, brown coat, mug.
-    reset()
+
+def build_veteran():
+    reset(fine=True)
     inspector_body("wood_dark", "kraft", skin="skin2")
     sphere(0.16, (0.02, 0, 0.86), mat("grey_suit"), segs=12, rings=6, scale=(1.1, 1, 0.45))
     box((0.1, 0.22, 0.02), (0.15, 0, 0.87), mat("grey_suit"))
     sphere(0.08, (0.12, 0, 0.69), mat("grey_hair"), segs=8, rings=6, scale=(0.6, 1.4, 0.6))
     cyl(0.04, 0.08, (0.1, -0.25, 0.3), mat("white"), verts=10)
-    export("inspector_veteran")
+    export("inspector_veteran", smooth=None)
 
-    # The Department Manager: bald, tie, navy suit, briefcase.
-    reset()
+
+
+def build_manager():
+    # The Department Manager: navy suit, red tie, handheld parcel scanner.
+    reset(fine=True)
     inspector_body("navy", "navy")
-    box((0.02, 0.05, 0.22), (0.135, 0, 0.47), mat("seal_red"))
+    box((0.02, 0.1, 0.12), (0.135, 0, 0.58), mat("white"))                     # shirt collar
+    box((0.022, 0.055, 0.24), (0.138, 0, 0.46), mat("seal_red"))               # red tie
+    box((0.024, 0.07, 0.04), (0.14, 0, 0.58), mat("seal_red"))                 # knot
     sphere(0.04, (0.0, 0.13, 0.78), mat("grey_hair"), segs=6, rings=4)
     sphere(0.04, (0.0, -0.13, 0.78), mat("grey_hair"), segs=6, rings=4)
-    box((0.08, 0.22, 0.16), (0.02, -0.3, 0.22), mat("wood_dark"))
-    export("inspector_manager")
+    mouth("smile")
+    # parcel scanner: grip in the hand, head pointing forward, red window
+    box((0.05, 0.05, 0.14), (0.08, -0.25, 0.3), mat("steel_dark"))
+    box((0.16, 0.08, 0.07), (0.13, -0.25, 0.38), mat("steel_dark"), bevel=0.015)
+    box((0.01, 0.06, 0.04), (0.215, -0.25, 0.38), mat("seal_red", emit=2.5))
+    box((0.04, 0.05, 0.01), (0.12, -0.25, 0.418), mat("led", emit=1.5))
+    export("inspector_manager", smooth=None)
 
+
+def build_chief_algorithm():
     # The Chief Inspector: tall braided hat, gold epaulettes, white coat.
-    reset()
+    reset(fine=True)
     inspector_body("white", "brass")
     cyl(0.15, 0.2, (0, 0, 0.95), mat("white"), verts=14)
     cyl(0.155, 0.04, (0, 0, 0.88), mat("brass", metal=0.8, rough=0.3), verts=14)
     box((0.14, 0.26, 0.02), (0.14, 0, 0.87), mat("black"))
     for cy in (-1, 1):
         box((0.1, 0.08, 0.03), (0, cy * 0.19, 0.64), mat("brass", metal=0.8, rough=0.3))
+        for k in range(4):                                                     # epaulette fringe
+            smooth_sides(cyl(0.008, 0.05, (-0.035 + k * 0.023, cy * 0.23, 0.61), mat("brass", metal=0.8, rough=0.3), verts=6))
+        for z in (0.38, 0.48):                                                 # double row of brass buttons
+            sphere(0.014, (0.132, cy * 0.06, z), mat("brass", metal=0.8, rough=0.3), segs=8, rings=5)
+    sphere(0.03, (0.15, 0, 0.92), mat("brass", metal=0.8, rough=0.3), segs=10, rings=6, scale=(0.4, 1, 1))  # cap badge
+    for i, col in enumerate(("seal_red", "medal_blue", "green")):                 # medal ribbons
+        box((0.012, 0.03, 0.035), (0.134, -0.09 + i * 0.032, 0.56), mat(col))
+        sphere(0.012, (0.138, -0.09 + i * 0.032, 0.53), mat("brass", metal=0.8, rough=0.3), segs=8, rings=5)
     clipboard()
-    export("inspector_chief")
+    export("inspector_chief", smooth=None)
 
     # The Algorithm: a polite filing-cabinet robot with an LED visor.
-    reset()
+    reset(fine=True)
     cyl(0.2, 0.08, (0, 0, 0.04), mat("steel_dark"), verts=16)
     cyl(0.17, 0.14, (0, 0, 0.13), mat("brass", metal=0.7, rough=0.3), verts=16)
     box((0.3, 0.34, 0.5), (0, 0, 0.45), mat("steel", metal=0.5, rough=0.4), bevel=0.03)
@@ -596,34 +728,50 @@ def build_inspectors():
         box((0.03, 0.08, 0.02), (0.165, 0, z + 0.02), mat("chrome", metal=0.9))
     box((0.26, 0.3, 0.22), (0, 0, 0.83), mat("steel_dark"), bevel=0.03)
     box((0.02, 0.24, 0.06), (0.135, 0, 0.85), mat("led", emit=3.0))
+    for cy in (-1, 1):                                                          # vents and rivets
+        for z in (0.3, 0.38, 0.46, 0.54):
+            box((0.16, 0.01, 0.02), (0, cy * 0.172, z), mat("steel_dark"))
+        for x in (-0.12, 0.12):
+            sphere(0.012, (x, cy * 0.172, 0.66), mat("chrome", metal=0.9), segs=6, rings=4)
+    box((0.02, 0.1, 0.03), (0.135, 0, 0.77), mat("steel"))                     # speaker grille
     cyl(0.01, 0.16, (0, 0, 1.02), mat("steel_dark"), verts=6)
     sphere(0.03, (0, 0, 1.11), mat("seal_red", emit=2.0), segs=8, rings=6)
-    export("inspector_algorithm")
+    export("inspector_algorithm", smooth=None)
 
-    # Biscuit, the clockwork sniffer dog: spaniel ears, wagging-key tail, hi-vis jacket.
-    reset()
+
+def build_dog():
+    # Biscuit the beagle: tan and white with a black saddle, long ears, tiny hi-vis vest.
+    reset(fine=True)
     cyl(0.2, 0.06, (0, 0, 0.03), mat("steel_dark"), verts=16)                              # base disc
-    box((0.44, 0.2, 0.18), (-0.02, 0, 0.3), mat("kraft"), bevel=0.06)                        # body
-    box((0.3, 0.22, 0.1), (-0.02, 0, 0.36), mat("hivis_orange"), bevel=0.03)                  # jacket
+    box((0.44, 0.2, 0.18), (-0.02, 0, 0.3), mat("tan"), bevel=0.06)                          # body
+    box((0.3, 0.205, 0.08), (-0.06, 0, 0.36), mat("dog_black"), bevel=0.03)                   # saddle
+    box((0.2, 0.17, 0.1), (0.06, 0, 0.25), mat("cream"), bevel=0.04)                          # white chest
+    box((0.2, 0.215, 0.12), (0.04, 0, 0.34), mat("hivis", rough=0.45), bevel=0.03)            # vest
+    box((0.205, 0.22, 0.025), (0.04, 0, 0.33), mat("silver", metal=0.6, rough=0.25))
     for lx in (-0.16, 0.12):
         for ly in (-0.07, 0.07):
-            cyl(0.035, 0.2, (lx, ly, 0.12), mat("kraft"), verts=8)                         # legs
-    box((0.2, 0.17, 0.17), (0.25, 0, 0.45), mat("kraft"), bevel=0.05)                        # head
-    box((0.12, 0.11, 0.09), (0.38, 0, 0.42), mat("kraft"), bevel=0.03)                       # snout
-    sphere(0.03, (0.445, 0, 0.44), mat("black"), segs=8, rings=6)                            # nose
+            cyl(0.035, 0.2, (lx, ly, 0.12), mat("cream" if lx > 0 else "tan"), verts=8)  # legs
+            sphere(0.04, (lx + 0.01, ly, 0.035), mat("cream"), segs=8, rings=4, scale=(1.2, 1, 0.6))
+    box((0.2, 0.17, 0.17), (0.25, 0, 0.45), mat("tan"), bevel=0.05)                           # head
+    box((0.06, 0.04, 0.16), (0.3, 0, 0.47), mat("cream"))                                      # white blaze
+    box((0.13, 0.11, 0.09), (0.38, 0, 0.42), mat("cream"), bevel=0.03)                         # snout
+    sphere(0.032, (0.45, 0, 0.445), mat("black"), segs=10, rings=6, smooth=True)              # nose
+    box((0.04, 0.18, 0.04), (0.17, 0, 0.4), mat("seal_red"), bevel=0.01)                       # collar
+    smooth_sides(cyl(0.025, 0.01, (0.2, 0, 0.36), mat("brass", metal=0.8, rough=0.3), verts=12, rot=(0, math.pi / 2, 0)))  # name tag
     for cy in (-1, 1):
-        sphere(0.02, (0.34, cy * 0.05, 0.5), mat("black"), segs=6, rings=4)                  # eyes
-        box((0.12, 0.03, 0.16), (0.22, cy * 0.1, 0.42), mat("wood_dark"), bevel=0.02)        # floppy ears
-    cyl(0.025, 0.16, (-0.27, 0, 0.42), mat("brass", metal=0.8, rough=0.3), verts=6, rot=(0, -0.6, 0))  # tail key
-    box((0.02, 0.1, 0.05), (-0.32, 0, 0.5), mat("brass", metal=0.8, rough=0.3))
-    export("inspector_dog")
+        sphere(0.022, (0.34, cy * 0.05, 0.5), mat("black"), segs=6, rings=4)                   # eyes
+        box((0.1, 0.03, 0.22), (0.21, cy * 0.1, 0.39), mat("wood_dark"), bevel=0.02)           # long floppy ears
+    cyl(0.03, 0.14, (-0.26, 0, 0.43), mat("tan"), verts=8, rot=(0, -0.5, 0))                 # tail up
+    sphere(0.035, (-0.295, 0, 0.495), mat("cream"), segs=8, rings=4)                           # white tip
+    export("inspector_dog", smooth=None)
 
 
 BUILDERS = [build_crate, build_pallet, build_parcel, build_crystal, build_wheels, build_arrow_sign, build_clock,
             build_floor_tile, build_wall_segment, build_wall_post, build_door, build_seal_pad, build_conveyor,
             build_turntable, build_plate, build_gate, build_gate_frame, build_deck, build_pad, build_cab,
             build_trailer_wheels, build_cone, build_bollard, build_dock, build_lamp, build_stack, build_forklift,
-            build_inspectors]
+            build_rookie, build_jobsworth, build_perfectionist, build_veteran, build_manager, build_chief_algorithm,
+            build_dog]
 
 if __name__ == "__main__":
     only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

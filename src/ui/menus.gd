@@ -541,59 +541,106 @@ void fragment() {
 		for c in card_layer.get_children():
 			c.queue_free()
 		card_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+		var vp := get_viewport_rect().size
 		var dim := ColorRect.new()
 		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dim.color = Color(0, 0, 0, 0.6)
+		dim.color = Color(0, 0, 0, 0.0)
 		dim.gui_input.connect(func(e):
 			if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
 				_close())
 		card_layer.add_child(dim)
+		create_tween().tween_property(dim, "color:a", 0.72, 0.18)
 		var o: Array = Cargo.OBJECTS[id]
 		var col: Color = o[3]
 		var n: int = main.save.transported(id)
+		var w := minf(520.0, vp.x - 24.0)
 		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", Style.slab(Style.PANEL, 16, col.darkened(0.1), 18))
+		panel.add_theme_stylebox_override("panel", Style.slab(Style.PANEL, 16, col.darkened(0.1), 14))
+		panel.custom_minimum_size.x = w
 		var v := _vbox(10)
 		panel.add_child(v)
-		var narrow := get_viewport_rect().size.x < 560
-		var top: BoxContainer = VBoxContainer.new() if narrow else HBoxContainer.new()
-		top.add_theme_constant_override("separation", 16)
-		var art := PanelContainer.new()
-		art.add_theme_stylebox_override("panel", Style.flat(col.darkened(0.55), 12, 2, col, 6))
-		var icon := TextureRect.new()
-		var path := "res://assets/ui/cargo/%s.png" % id
-		if ResourceLoader.exists(path):
-			icon.texture = load(path)
-		icon.custom_minimum_size = Vector2(150, 150)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.add_child(icon)
-		art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		top.add_child(art)
-		var info := _vbox(6)
-		info.add_child(Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 14, Style.AMBER, true, true))
+		# the model itself, on a turntable you can drag
+		var view := ModelView.new()
+		view.model_path = Cargo.MODELS + id + ".glb"
+		view.tint = col
+		view.custom_minimum_size = Vector2(w - 28, clampf(vp.y * 0.42, 220.0, 360.0))
+		v.add_child(view)
+		var hint := Style.label("Drag to turn", 13, Style.MUTED)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(hint)
+		# name, then the stats
+		var title := HBoxContainer.new()
+		title.add_theme_constant_override("separation", 12)
+		var tv := _vbox(0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 13, Style.AMBER, true, true))
 		var nm := Style.label(str(o[0]), 28, Style.INK, true, true)
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nm.custom_minimum_size.x = 260 if narrow else 220
-		info.add_child(nm)
+		nm.custom_minimum_size.x = w - 120
+		tv.add_child(nm)
+		title.add_child(tv)
 		var fp := Footprint.new()
 		fp.cells = Cargo.FOOTPRINTS[o[2]]
 		fp.color = col
-		info.add_child(fp)
-		info.add_child(Style.label("%d-cell crate" % fp.cells.size(), 14, Style.MUTED))
-		top.add_child(info)
-		v.add_child(top)
-		var times := Style.label("Transported %d time%s" % [n, "" if n == 1 else "s"], 24, Style.GREEN, true, true)
-		times.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(times)
-		var close := Style.button("Close", func(): _close())
-		v.add_child(close)
+		fp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		title.add_child(fp)
+		v.add_child(title)
+		var stats := GridContainer.new()
+		stats.columns = 2
+		stats.add_theme_constant_override("h_separation", 8)
+		stats.add_theme_constant_override("v_separation", 8)
+		for st in _stats(id):
+			stats.add_child(_stat(st[0], st[1], (w - 36) / 2.0))
+		v.add_child(stats)
+		v.add_child(Style.button("Close", func(): _close()))
 		var c := CenterContainer.new()
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(panel)
 		card_layer.add_child(c)
+		panel.pivot_offset = Vector2(w, 400) * 0.5
+		panel.scale = Vector2(0.92, 0.92)
+		panel.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(panel, "scale", Vector2.ONE, 0.22)
+		tw.tween_property(panel, "modulate:a", 1.0, 0.15)
 		main.sfx("ui_click")
+
+	## [value, caption] pairs for the card.
+	func _stats(id: String) -> Array:
+		var o: Array = Cargo.OBJECTS[id]
+		var n: int = main.save.transported(id)
+		var total := 0
+		var better := 0
+		var in_theme := 0
+		for other in Cargo.OBJECTS:
+			var k: int = main.save.transported(other)
+			total += k
+			if Cargo.OBJECTS[other][1] == o[1]:
+				in_theme += 1
+				if k > n:
+					better += 1
+		var cells: int = (Cargo.FOOTPRINTS[o[2]] as Array).size()
+		var share := 100.0 * n / maxf(1.0, total)
+		return [
+			["×%d" % n, "time%s transported" % ("" if n == 1 else "s")],
+			["#%d of %d" % [better + 1, in_theme], "most moved in %s" % str(Cargo.THEMES[o[1]]).to_lower()],
+			["%d" % (n * cells), "trailer squares filled"],
+			["%s%%" % (str(snappedf(share, 0.1)) if share < 10 else str(roundi(share))), "of all your deliveries"],
+		]
+
+	func _stat(value: String, caption: String, w: float) -> Control:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Style.flat(Style.PANEL_2, 10, 0, Style.LINE, 10))
+		p.custom_minimum_size.x = w
+		var v := _vbox(0)
+		p.add_child(v)
+		v.add_child(Style.label(value, 24, Style.GREEN, true, true))
+		var cap := Style.label(caption, 13, Style.MUTED)
+		cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cap.custom_minimum_size.x = w - 24
+		v.add_child(cap)
+		return p
 
 	func _close() -> void:
 		for c in card_layer.get_children():
@@ -701,3 +748,115 @@ class LedgerPiece extends Control:
 			var pos := Vector2(last) * c + Vector2(c - 4 - f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, c - 5)
 			draw_string_outline(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
 			draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Style.INK)
+
+
+## A cargo model on a turntable in its own little world: drag to turn it,
+## left alone it spins slowly.
+class ModelView extends SubViewportContainer:
+	var model_path := ""
+	var tint := Color.WHITE
+	var vp: SubViewport
+	var pivot: Node3D
+	var cam: Camera3D
+	var yaw := -0.6
+	var pitch := 0.55
+	var spin := 0.35
+	var idle := 0.0
+	var radius := 1.0
+
+	func _ready() -> void:
+		stretch = true
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		vp = SubViewport.new()
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		add_child(vp)
+		var env := WorldEnvironment.new()
+		env.environment = Environment.new()
+		env.environment.background_mode = Environment.BG_CLEAR_COLOR
+		env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.environment.ambient_light_color = Color(0.78, 0.8, 0.86)
+		env.environment.ambient_light_energy = 0.75
+		env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		vp.add_child(env)
+		var sun := DirectionalLight3D.new()
+		sun.rotation = Vector3(-0.95, 0.7, 0)
+		sun.light_energy = 1.25
+		sun.shadow_enabled = true
+		vp.add_child(sun)
+		var rim := DirectionalLight3D.new()
+		rim.rotation = Vector3(-0.4, PI + 0.5, 0)
+		rim.light_energy = 0.45
+		vp.add_child(rim)
+		pivot = Node3D.new()
+		vp.add_child(pivot)
+		var holder := Node3D.new()
+		pivot.add_child(holder)
+		if ResourceLoader.exists(model_path):
+			var m: Node3D = load(model_path).instantiate()
+			holder.add_child(m)
+			var box := _bounds(m, Transform3D.IDENTITY)
+			holder.position = -box.get_center()
+			radius = maxf(0.6, box.size.length() * 0.5)
+			# a soft round plinth in the object's colour, just under it
+			var disc := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = radius * 1.05
+			cm.bottom_radius = radius * 1.1
+			cm.height = 0.06
+			cm.radial_segments = 48
+			disc.mesh = cm
+			var dm := StandardMaterial3D.new()
+			dm.albedo_color = tint.darkened(0.68)
+			dm.roughness = 0.9
+			disc.material_override = dm
+			disc.position.y = -box.size.y * 0.5 - 0.035
+			pivot.add_child(disc)
+		cam = Camera3D.new()
+		cam.fov = 30.0
+		vp.add_child(cam)
+		_place_camera()
+
+	static func _bounds(n: Node, xf: Transform3D) -> AABB:
+		var out := AABB()
+		var first := true
+		var t := xf
+		if n is Node3D:
+			t = xf * (n as Node3D).transform
+		if n is VisualInstance3D:
+			var b: AABB = t * (n as VisualInstance3D).get_aabb()
+			out = b
+			first = false
+		for c in n.get_children():
+			var cb := _bounds(c, t)
+			if cb.size != Vector3.ZERO:
+				out = cb if first else out.merge(cb)
+				first = false
+		return out
+
+	func _place_camera() -> void:
+		var d := radius / tan(deg_to_rad(cam.fov * 0.5)) * 1.12
+		var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
+		cam.position = dir * d
+		cam.look_at(Vector3.ZERO, Vector3.UP)
+
+	func _process(delta: float) -> void:
+		idle += delta
+		if idle > 1.2:
+			yaw += spin * delta
+			_place_camera()
+
+	func _gui_input(e: InputEvent) -> void:
+		var rel := Vector2.ZERO
+		if e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			rel = e.relative
+		elif e is InputEventScreenDrag:
+			rel = e.relative
+		if rel != Vector2.ZERO:
+			yaw -= rel.x * 0.012
+			pitch = clampf(pitch + rel.y * 0.008, 0.05, 1.45)
+			spin = 0.35 * signf(-rel.x) if absf(rel.x) > 2.0 else spin
+			idle = 0.0
+			_place_camera()
+			accept_event()

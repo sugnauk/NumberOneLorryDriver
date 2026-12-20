@@ -96,6 +96,10 @@ var left_scroll: ScrollContainer
 var right_panel: PanelContainer
 var hold_scroll: ScrollContainer
 var bottom_box: VBoxContainer
+var bar_panel: PanelContainer
+var brief_goals: HBoxContainer      # goals slot inside the brief card on small screens
+var program_flows: Array = []       # [name label, icon flow] per inspector row
+var view_btn: Button
 var zoom_btns: Array = []
 var compact := false
 var portrait := false
@@ -180,6 +184,9 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = Style.theme()
+	var vp0 := get_viewport_rect().size
+	portrait = vp0.x < vp0.y * 1.05
+	compact = portrait or vp0.x < 1400 or vp0.y < 760
 	# --- top bar
 	top_box = VBoxContainer.new()
 	top_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -229,21 +236,32 @@ func _build_ui() -> void:
 	top.add_child(hint_btn)
 	topview_btn = Style.button("Top view", func(): rig.toggle_top_down(); _sync_walls(), "Toggle top-down camera (T)")
 	top.add_child(topview_btn)
-	top.add_child(Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)"))
+	view_btn = Style.button("⟳", func(): rig.rotate_view(1); _sync_walls(), "Rotate view (V)")
+	top.add_child(view_btn)
 	zoom_btns = [Style.button("+", func(): rig.zoom_by(0.85), "Zoom in (or pinch)"),
 		Style.button("−", func(): rig.zoom_by(1.18), "Zoom out (or pinch)")]
 	for b in zoom_btns:
 		top.add_child(b)
 	# --- left: inspectors and programmes
+	# one slim brief card: the goals (on small screens) and each inspector's
+	# programme on a single line; everything else lives on the board itself
 	left_panel = _panel(300)
+	left_panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.82), 12, Color(Style.LINE, 0.6), 8))
+	left_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(left_panel)
 	left_scroll = ScrollContainer.new()
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_panel.add_child(left_scroll)
+	var brief := VBoxContainer.new()
+	brief.add_theme_constant_override("separation", 6)
+	brief.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.add_child(brief)
+	brief_goals = HBoxContainer.new()
+	brief.add_child(brief_goals)
 	insp_panel = VBoxContainer.new()
-	insp_panel.add_theme_constant_override("separation", 10)
+	insp_panel.add_theme_constant_override("separation", 6)
 	insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_scroll.add_child(insp_panel)
+	brief.add_child(insp_panel)
 	_build_programs()
 	# --- right: the cargo hold
 	# the cargo hold is kept (keyboard and tests use it) but hidden: the dock
@@ -267,7 +285,8 @@ func _build_ui() -> void:
 	hold_tools = HBoxContainer.new()
 	hold_tools.add_theme_constant_override("separation", 6)
 	rotate_btn = Style.button("⟳ Rotate", func(): rotate_any(), "Rotate the held or last loaded piece (R, or right-click on the trailer)")
-	undo_btn = Style.button("↶ Undo", func(): undo(), "Undo the last change (Z)")
+	undo_btn = Style.button("↶", func(): undo(), "Undo the last change (Z)", 56)
+	undo_btn.add_theme_font_size_override("font_size", 24)
 	clear_btn = Style.button("Clear all", func(): _clear_pressed(), "Send every piece back to the hold (press twice)")
 	hold_tools.add_child(rotate_btn)
 	rv.add_child(hold_tools)
@@ -297,7 +316,8 @@ func _build_ui() -> void:
 	message_label.add_theme_constant_override("outline_size", 6)
 	bottom.add_child(message_label)
 	bottom.add_child(info_label)
-	var bar_panel := _panel()
+	bar_panel = _panel()
+	bar_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	bottom.add_child(bar_panel)
 	var bars := HBoxContainer.new()
 	bars.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -423,19 +443,26 @@ func _do_layout() -> void:
 	topview_btn.text = "Top" if compact else "Top view"
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
 	title_box.size_flags_stretch_ratio = 6.0
+	# titles trim with an ellipsis, so they need a width of their own on wide screens
+	title_box.custom_minimum_size.x = 0.0 if compact else 340.0
 	top_bar.add_theme_constant_override("separation", 6 if portrait else 12)
 	for sp in top_spacers:
 		sp.visible = not compact
 	for b in zoom_btns:
 		b.visible = not compact
 	# goals share the top row on wide screens, get their own row otherwise
-	var want_parent: Control = goals_row if compact else top_bar
+	var want_parent: Control = brief_goals if compact else top_bar
 	if goals_box.get_parent() != want_parent:
 		goals_box.get_parent().remove_child(goals_box)
 		want_parent.add_child(goals_box)
 		if want_parent == top_bar:
 			top_bar.move_child(goals_box, 3)
-	goals_row.visible = compact
+	goals_row.visible = false
+	brief_goals.visible = compact
+	hint_btn.text = "?" if portrait else "Hint"
+	for b in [back_btn, hint_btn, topview_btn, view_btn]:
+		b.custom_minimum_size = Vector2(44, 44) if portrait else Vector2(b.custom_minimum_size.x, 0)
+		b.add_theme_font_size_override("font_size", 20 if portrait else 18)
 	_fit_goals()
 	run_btn.text = "  Inspect ▶  " if compact else "  Begin inspection  ▶"
 	back_edit_btn.text = "Edit" if compact else "Back to loading"
@@ -468,14 +495,20 @@ func _do_layout() -> void:
 	var free := Rect2()
 	var bubble_bottom := -bottom_h - 8
 	if portrait:
+		# the brief card hugs its content in the top-left corner
+		var avail_w := vp.x - 2 * m - 16
+		for pf in program_flows:
+			var head: Control = pf[0]
+			var flow: HFlowContainer = pf[1]
+			flow.custom_minimum_size.x = minf(_one_line(flow, 3), avail_w - head.get_combined_minimum_size().x - 13)
+		brief_goals.get_parent().custom_minimum_size.x = 0
+		var content := (brief_goals.get_parent() as Control).get_combined_minimum_size()
+		var prog_h := minf(content.y, vp.y * 0.22)
+		left_scroll.custom_minimum_size = Vector2(minf(content.x, avail_w), prog_h)
+		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		left_panel.custom_minimum_size.x = 0
-		left_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		left_panel.offset_left = m
-		left_panel.offset_right = -m
-		left_panel.offset_top = top_h
-		var prog_h := minf(insp_panel.get_combined_minimum_size().y, vp.y * 0.2)
-		left_scroll.custom_minimum_size = Vector2(0, prog_h)
-		left_panel.offset_bottom = top_h + prog_h + 16
+		left_panel.position = Vector2(m, top_h)
+		left_panel.size = Vector2.ZERO
 		right_panel.custom_minimum_size.x = 0
 		right_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		right_panel.offset_left = m
@@ -494,7 +527,9 @@ func _do_layout() -> void:
 		free = Rect2(0, top_h + prog_h + 16, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 16))
 		bubble_bottom = -bottom_h - panel_h - 8
 	else:
-		var lw := 250.0 if compact else 300.0
+		var lw := 300.0
+		for pf in program_flows:
+			(pf[1] as HFlowContainer).custom_minimum_size.x = 0
 		var avail0 := vp.y - top_h - bottom_h - 8
 		var info_h := 60.0 if not compact else 0.0
 		info_label.visible = not compact and mode == "edit"
@@ -505,7 +540,7 @@ func _do_layout() -> void:
 		left_panel.custom_minimum_size.x = lw
 		left_panel.position = Vector2(m, top_h)
 		var avail := vp.y - top_h - bottom_h - 8
-		var prog_h := minf(insp_panel.get_combined_minimum_size().y, avail - 24)
+		var prog_h := minf((insp_panel.get_parent() as Control).get_combined_minimum_size().y, avail - 24)
 		left_scroll.custom_minimum_size = Vector2(lw - 24, prog_h)
 		left_panel.size = Vector2(lw, 0)
 		right_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -526,7 +561,8 @@ func _do_layout() -> void:
 	bubble.offset_left = m
 	bubble.offset_bottom = bubble_bottom
 	bubble.offset_top = bubble_bottom - 90
-	bubble_label.custom_minimum_size.x = minf(340, vp.x - 2 * m - 40)
+	bubble_label.custom_minimum_size.x = minf(300 if compact else 340, vp.x - 2 * m - 40)
+	bubble_label.add_theme_font_size_override("font_size", 14 if compact else 17)
 	bubble.custom_minimum_size.x = bubble_label.custom_minimum_size.x + 40
 	result_body.custom_minimum_size.x = minf(480, vp.x - 80)
 	result_panel.custom_minimum_size.x = result_body.custom_minimum_size.x + 40
@@ -541,7 +577,7 @@ func _do_layout() -> void:
 func _fit_goals() -> void:
 	var w := _one_line(goals_box, 8)
 	if compact:
-		w = minf(w, get_viewport_rect().size.x - 20)
+		w = minf(w, get_viewport_rect().size.x - 44)
 	goals_box.custom_minimum_size.x = w
 
 
@@ -610,41 +646,53 @@ func _build_programs(shift := 0) -> void:
 	for c in insp_panel.get_children():
 		c.queue_free()
 	program_rows.clear()
+	program_flows.clear()
 	var crew: Array = L.shifts[shift]
 	if L.shifts.size() > 1:
-		insp_panel.add_child(Style.label("SHIFT %d OF %d" % [shift + 1, L.shifts.size()], 15, Style.AMBER, true))
+		insp_panel.add_child(Style.label("SHIFT %d OF %d" % [shift + 1, L.shifts.size()], 13, Style.AMBER, true))
 	for k in range(crew.size()):
 		var d: Dictionary = crew[k]
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 6)
-		var head := HBoxContainer.new()
+		# one line per inspector: colour tab, name, then the programme
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
 		var swatch := ColorRect.new()
 		swatch.color = Style.INSPECTOR_COLORS.get(str(d.name), Style.AMBER)
-		swatch.custom_minimum_size = Vector2(8, 28)
-		head.add_child(swatch)
+		swatch.custom_minimum_size = Vector2(5, 0)
+		row.add_child(swatch)
 		var who := str(Style.INSPECTOR_TITLES.get(str(d.name), str(d.name).capitalize()))
 		if L.inspectors.size() > 1:
 			who = "ABCDEF"[k] + " · " + who
-		head.add_child(Style.label(who, 20, Style.INK, true, true))
-		box.add_child(head)
 		var note := "Loops this programme" if int(d.period) == 1 else "Acts every %d turns (from turn %d)" % [int(d.period), int(d.offset) + 1]
 		if str(d.name) == "dog":
 			note += ". Sniffs the 3×3 around it every turn"
-		box.add_child(Style.label(note, 14, Style.MUTED))
+		var head := VBoxContainer.new()
+		head.add_theme_constant_override("separation", -2)
+		head.alignment = BoxContainer.ALIGNMENT_CENTER
+		var name_lbl := Style.label(who, 16, Style.INK, true, true)
+		head.add_child(name_lbl)
+		if int(d.period) != 1:
+			head.add_child(Style.label("every %d turns" % int(d.period), 12, Style.AMBER))
+		head.tooltip_text = note
+		head.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(head)
 		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 4)
-		flow.add_theme_constant_override("v_separation", 4)
+		flow.add_theme_constant_override("h_separation", 3)
+		flow.add_theme_constant_override("v_separation", 3)
 		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var row := []
+		var icons := []
 		for code in d.program:
 			var ic := W.InstrIcon.new(str(code))
+			ic.custom_minimum_size = Vector2(32, 32)
 			flow.add_child(ic)
-			row.append(ic)
-		box.add_child(flow)
-		insp_panel.add_child(box)
-		program_rows.append(row)
+			icons.append(ic)
+		row.add_child(flow)
+		insp_panel.add_child(row)
+		program_rows.append(icons)
+		program_flows.append([head, flow])
 	if L.inspectors.size() > 1:
-		insp_panel.add_child(Style.label("Each turn A acts first, then B.", 14, Style.MUTED))
+		insp_panel.add_child(Style.label("A moves first, then B.", 12, Style.MUTED))
+	if is_inside_tree():
+		_layout.call_deferred()
 
 
 func _build_hold() -> void:
@@ -783,18 +831,18 @@ func _refresh_goals(snap) -> void:
 		chips.append(["Leave together", false, "All inspectors must exit on the same turn."])
 	if L.shifts.size() > 1:
 		chips.append(["Pass all %d shifts" % L.shifts.size(), snap != null and bool(snap.won), "The same load must pass every inspection round in turn. Each shift starts again from your arrangement."])
-	chips.append(["Everyone out by turn %d" % L.turns, false, "All inspectors must leave through an EXIT door."])
+	chips.append([("Out by turn %d" if compact else "Everyone out by turn %d") % L.turns, false, "All inspectors must leave through an EXIT door."])
 	if rain_clock:
 		chips.append(["", rain_done, "It's chucking it down. Load fast and pass first time: the clock runs while you load, and each inspection counts."])
 	for ch in chips:
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Style.block(Style.GREEN.darkened(0.45) if ch[1] else Style.PANEL_2, 14, 3, 10))
+		p.add_theme_stylebox_override("panel", Style.block(Style.GREEN.darkened(0.45) if ch[1] else Style.PANEL_2, 12, 2 if compact else 3, 6 if compact else 10))
 		p.tooltip_text = ch[2]
 		p.mouse_filter = Control.MOUSE_FILTER_PASS
-		var lab := Style.label(("✓ " if ch[1] else "") + ch[0], 16, Style.INK, true)
+		var lab := Style.label(("✓ " if ch[1] else "") + ch[0], 13 if compact else 16, Style.INK, true)
 		p.add_child(lab)
 		if ch[0] == "":
-			p.add_theme_stylebox_override("panel", Style.block(Color("#2b5f8a") if not ch[1] else Style.GREEN.darkened(0.45), 14, 3, 10))
+			p.add_theme_stylebox_override("panel", Style.block(Color("#2b5f8a") if not ch[1] else Style.GREEN.darkened(0.45), 12, 2 if compact else 3, 6 if compact else 10))
 			rain_label = lab
 			_update_clock()
 		goals_box.add_child(p)
@@ -1227,7 +1275,7 @@ func _refresh_tools() -> void:
 	clear_btn.disabled = not loose
 	if not loose:
 		clear_armed = false
-	clear_btn.text = "Really?" if clear_armed else "Clear all"
+	clear_btn.text = "Really?" if clear_armed else "Clear"
 	Style.chunky(clear_btn, Style.RED.darkened(0.15) if clear_armed else Style.PANEL_2.lightened(0.04))
 
 

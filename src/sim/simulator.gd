@@ -136,9 +136,10 @@ static func validate(level, placements: Array, require_all := true) -> String:
 static func _piece_name(piece: Dictionary) -> String:
 	if piece.label != "":
 		return piece.label
-	return {"crate": "That crate", "arrow": "That arrow crate", "phase": "That phase crate",
-		"toggle": "That toggle crate", "wheel": "That wheeled crate", "parcel": "That parcel",
-		"crystal": "That crystal", "contraband": "That crate", "clock": "That clock crate", "tall": "That tall crate"}.get(piece.kind, "That cargo")
+	return {"crate": "That crate", "arrow": "That decoy sign", "phase": "That ghost crate",
+		"toggle": "That false bottom", "wheel": "That getaway case", "parcel": "That parcel",
+		"crystal": "That crystal lab", "contraband": "That stash", "clock": "The tea trolley", "tall": "That stack",
+		"magnet": "That cash safe"}.get(piece.kind, "That cargo")
 
 
 # --- helpers ---------------------------------------------------------------

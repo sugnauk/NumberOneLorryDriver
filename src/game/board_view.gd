@@ -164,6 +164,8 @@ func build(level) -> void:
 	L = level
 	# a fresh pick of objects every time the lorry is loaded (fixed for the title diorama)
 	objects = Cargo.assign(L, randi() if dock_enabled else -1)
+	special_names.clear()
+	_variety = randi() % 3 if dock_enabled else 0
 	for c in get_children():
 		c.queue_free()
 	piece_nodes.clear()
@@ -910,6 +912,12 @@ const SPECIAL_UNITS := {
 }
 
 
+const CONTRABAND := [["sp_contraband", "White powder"], ["sp_contraband_weed", "Weed"],
+	["sp_contraband_pills", "Party pills"]]
+var special_names := {}          # piece index -> display name (which stash a contraband piece is)
+var _variety := 0                # per-load shuffle of contraband kinds
+
+
 func _make_piece(i: int, ghost := false) -> Node3D:
 	var piece: Dictionary = L.pieces[i]
 	var root := Node3D.new()
@@ -940,6 +948,10 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 	# special cargo: one detailed unit per cell (and per layer for tall loads),
 	# with the rule's tell on the lid; the glowing footprint ties the cells together
 	var unit_name: String = SPECIAL_UNITS.get(piece.kind, "sp_tall")
+	if piece.kind == "contraband":
+		var v: int = posmod(i + _variety, CONTRABAND.size())
+		unit_name = CONTRABAND[v][0]
+		special_names[i] = CONTRABAND[v][1]
 	var h := int(piece.height)
 	var top := LAYER_H * h - 0.07
 	for off in cells:

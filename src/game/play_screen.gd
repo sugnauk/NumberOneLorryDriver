@@ -139,6 +139,8 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 	for i in range(L.pieces.size()):
 		if not board.objects[i].is_empty():
 			L.pieces[i].label = board.objects[i].name
+		elif board.special_names.has(i):
+			L.pieces[i].label = board.special_names[i]
 	rig.yaw_index = 0
 	rig.top_down = false
 	var vs: Vector2i = board.view_size()
@@ -773,7 +775,7 @@ func _refresh_goals(snap) -> void:
 	for p in L.pieces:
 		has_crystal = has_crystal or p.kind == "crystal"
 	if has_crystal:
-		chips.append(["Crystals untouched", snap != null and snap.fail.find("crystal") < 0, "Never bump or scan a Wobblium crystal."])
+		chips.append(["Lab untouched", snap != null and snap.fail.find("crystal") < 0, "Never bump or scan the home-brew lab."])
 	var exact := int(L.goals.get("exact_turns", 0))
 	if exact > 0:
 		chips.append(["Finish on turn %d exactly" % exact, false, "The last inspector must leave on exactly this turn."])
@@ -1426,7 +1428,7 @@ func _update_piece_bar() -> void:
 				var p: Vector2 = rig.cam.unproject_position(board.to_global(Vector3(corner.x, y, corner.y)))
 				lo = lo.min(p)
 				hi = hi.max(p)
-		bar_name.text = str(L.pieces[mov[selected]].get("label", Style.KIND_NAMES.get(L.pieces[mov[selected]].kind, "Cargo")))
+		bar_name.text = _piece_name(mov[selected])
 		putback_btn.text = "✕"
 		putback_btn.tooltip_text = "Put it down (Esc)"
 		_place_bar(lo, hi)
@@ -1438,7 +1440,7 @@ func _update_piece_bar() -> void:
 			var p: Vector2 = rig.cam.unproject_position(board.to_global(board.cell_pos(c, int(place[focus_piece].layer))))
 			lo = lo.min(p)
 			hi = hi.max(p)
-		bar_name.text = str(L.pieces[mov[focus_piece]].get("label", Style.KIND_NAMES.get(L.pieces[mov[focus_piece]].kind, "Cargo")))
+		bar_name.text = _piece_name(mov[focus_piece])
 		putback_btn.text = "✕ Put back"
 		putback_btn.tooltip_text = "Send this piece back to the dock (Delete)"
 		var sz := piece_bar.get_combined_minimum_size()
@@ -1455,6 +1457,11 @@ func _update_piece_bar() -> void:
 	if key != _focus_key:
 		_focus_key = key
 		board.show_focus(L.cells_of(mov[focus_piece], place[focus_piece]) if show else [], int(place[focus_piece].layer) if show else 0)
+
+
+func _piece_name(i: int) -> String:
+	var lab := str(L.pieces[i].get("label", ""))
+	return lab if lab != "" else Style.KIND_NAMES.get(L.pieces[i].kind, "Cargo")
 
 
 func _place_bar(lo: Vector2, hi: Vector2) -> void:

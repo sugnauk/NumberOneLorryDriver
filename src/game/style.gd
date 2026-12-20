@@ -28,22 +28,22 @@ const KIND_COLORS := {
 }
 const GROUP_COLORS := [Color("#e07a3f"), Color("#4fb3c9"), Color("#d6c548"), Color("#c55fa8")]
 const KIND_NAMES := {
-	"crate": "Crate", "arrow": "Arrow crate", "phase": "Phase crate", "toggle": "Toggle crate",
-	"wheel": "Wheeled crate", "parcel": "Priority parcel", "crystal": "Wobblium crystal",
-	"clock": "Clock crate", "tall": "Tall crate", "magnet": "Magnetic crate", "contraband": "Contraband",
+	"crate": "Crate", "arrow": "Decoy sign", "phase": "Ghost crate", "toggle": "False bottom",
+	"wheel": "Getaway case", "parcel": "Registered parcel", "crystal": "Home-brew lab",
+	"clock": "Tea trolley", "tall": "Shrink-wrapped stack", "magnet": "Cash safe", "contraband": "Contraband",
 }
 const KIND_RULES := {
 	"crate": "Solid. A bump wastes the inspector's instruction.",
-	"arrow": "When bumped, turns the inspector to face the arrow.",
-	"phase": "Solid on even clock ticks, ghostly on odd ones (or the reverse).",
-	"toggle": "When bumped, every toggle crate of its colour flips solid/ghost.",
+	"arrow": "The crew's fake sign: when bumped, turns the inspector to face the arrow.",
+	"phase": "Its cloaking gadget flickers: solid on even clock ticks, ghostly on odd ones (or the reverse).",
+	"toggle": "When bumped, every false bottom of its colour flips between solid and ghost.",
 	"wheel": "Rides conveyor belts one tile per turn.",
-	"parcel": "Must be scanned before everyone signs off.",
-	"crystal": "Never bump or scan it. It is extremely unstable.",
-	"clock": "When bumped, stops the board clock for two turns.",
+	"parcel": "Clean paperwork: it must be scanned before everyone signs off.",
+	"crystal": "Never bump or scan it. One knock and the whole lab goes up.",
+	"clock": "When bumped, the inspectors stop for tea: the board clock stops for two turns.",
 	"tall": "Two layers tall: can't be climbed.",
 	"contraband": "Keep it hidden. If an inspector bumps it or scans it, you're caught.",
-	"magnet": "Each turn, slides one tile toward the nearest magnet plate in a clear straight line.",
+	"magnet": "Heavy steel: each turn it slides one tile toward the nearest magnet plate in a clear straight line.",
 }
 const INSTR_NAMES := {
 	"F": "Forward", "B": "Back", "L": "Turn left", "R": "Turn right", "U": "About turn",

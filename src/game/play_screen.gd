@@ -416,7 +416,7 @@ func _do_layout() -> void:
 		bar.add_theme_constant_override("h_separation", 6 if portrait else 8)
 		bar.custom_minimum_size.x = minf(_one_line(bar, 6 if portrait else 8), bar_max)
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	message_label.custom_minimum_size.x = minf(560.0, bar_max)
+	message_label.custom_minimum_size.x = minf(560.0 if not compact else 360.0, bar_max)
 	turn_label.custom_minimum_size.x = 80 if compact else 110
 	clock_label.visible = not portrait
 	var top_h := top_box.get_combined_minimum_size().y + top_box.offset_top + m
@@ -434,8 +434,6 @@ func _do_layout() -> void:
 	bottom_box.offset_top = -m - bmin.y
 	var bottom_h := bottom_box.get_combined_minimum_size().y + m
 	var card := 76 if portrait else (72 if compact else 84)
-	for c in hold_cards:
-		c.custom_minimum_size = Vector2(card, card)
 	var card_step := card + 8
 	var free := Rect2()
 	var bubble_bottom := -bottom_h - 8
@@ -452,13 +450,15 @@ func _do_layout() -> void:
 		right_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		right_panel.offset_left = m
 		right_panel.offset_right = -m
-		# one swipeable row of cards
-		hold_grid.columns = maxi(1, hold_cards.size())
-		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		var overflow := hold_cards.size() * card_step > vp.x - 2 * m - 24
-		var hold_h := card_step + (14 if overflow else 0)
+		# every card on show: one row if they fit at a decent size, else two
+		var fit := _fit_cards(hold_cards.size(), vp.x - 2 * m - 28, 2.0 * card_step, card)
+		hold_grid.columns = fit[1]
+		_size_cards(fit[0])
+		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var hold_h: float = ceili(float(hold_cards.size()) / fit[1]) * (fit[0] + 8)
 		hold_scroll.custom_minimum_size = Vector2(0, hold_h)
 		info_label.custom_minimum_size = Vector2(0, 0)
+		info_label.visible = true
 		var panel_h := hold_h + 30 + info_label.get_combined_minimum_size().y + 24 + 52
 		right_panel.offset_bottom = -bottom_h
 		right_panel.offset_top = -bottom_h - panel_h
@@ -466,7 +466,12 @@ func _do_layout() -> void:
 		bubble_bottom = -bottom_h - panel_h - 8
 	else:
 		var lw := 250.0 if compact else 300.0
-		var rw := 3 * card_step + 44.0
+		var avail0 := vp.y - top_h - bottom_h - 8
+		var info_h := 60.0 if not compact else 0.0
+		info_label.visible = not compact
+		var fit := _fit_cards(hold_cards.size(), (vp.x * 0.4 - 44) if compact else 3.0 * card_step,
+			avail0 - 40 - info_h - 30 - 52, card)
+		var rw := maxf(fit[1] * (fit[0] + 8) + 44.0, 3 * 52 + 44.0)
 		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		left_panel.custom_minimum_size.x = lw
 		left_panel.position = Vector2(m, top_h)
@@ -481,12 +486,12 @@ func _do_layout() -> void:
 		right_panel.offset_right = -m
 		right_panel.offset_top = top_h
 		right_panel.offset_bottom = top_h
-		hold_grid.columns = 3
+		hold_grid.columns = fit[1]
+		_size_cards(fit[0])
 		hold_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		info_label.custom_minimum_size = Vector2(rw - 32, 60 if not compact else 40)
-		var rows := ceili(float(hold_cards.size()) / 3.0)
-		var hold_h := minf(rows * card_step, avail - 40 - info_label.custom_minimum_size.y - 30 - 52)
-		hold_scroll.custom_minimum_size = Vector2(0, maxf(hold_h, card_step))
+		info_label.custom_minimum_size = Vector2(rw - 32, info_h)
+		var rows := ceili(float(hold_cards.size()) / fit[1])
+		hold_scroll.custom_minimum_size = Vector2(0, rows * (fit[0] + 8))
 		if compact:
 			free = Rect2(lw + m, top_h, vp.x - lw - rw - 4 * m, vp.y - top_h - bottom_h)
 	bubble.offset_left = m
@@ -509,6 +514,30 @@ func _fit_goals() -> void:
 	if compact:
 		w = minf(w, get_viewport_rect().size.x - 20)
 	goals_box.custom_minimum_size.x = w
+
+
+## Biggest card size (up to `max_card`) and column count that shows all `n`
+## cards inside `w` x `h` without scrolling. Cards never go below 52 px;
+## if even that doesn't fit, the height is allowed to grow instead.
+func _fit_cards(n: int, w: float, h: float, max_card: int) -> Array:
+	n = maxi(n, 1)
+	var best := [52, maxi(1, mini(n, int((w + 8) / 60.0)))]
+	var best_size := 0.0
+	for cols in range(n, 0, -1):     # widest first, so ties keep more columns
+		var rows := ceili(float(n) / cols)
+		var size := minf(max_card, minf((w + 8) / cols - 8, (h + 8) / rows - 8))
+		if size > best_size + 0.5:
+			best_size = size
+			best = [int(size), cols]
+	if best_size < 52:
+		var cols := maxi(1, int((w + 8) / 60.0))
+		return [52, mini(cols, n)]
+	return best
+
+
+func _size_cards(card: int) -> void:
+	for c in hold_cards:
+		c.custom_minimum_size = Vector2(card, card)
 
 
 ## Width of a flow container's children laid out on one line.

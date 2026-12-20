@@ -782,7 +782,7 @@ def mixing_desk():
 
 
 # ---------------------------------------------------------------------------
-# Garden centre
+# Garden & leisure
 # ---------------------------------------------------------------------------
 
 def gnome():
@@ -809,23 +809,6 @@ def gnome():
     gsph(-0.22, 0.15, 0.13, 0.08, M("#d9473f"), (1, 1, 0.45))
 
 
-def potted_palm():
-    gcone(0.0, 0.0, 0.2, 0.28, 0.0, 0.34, M(TERRA, 0.8), 32)
-    gtorus(0.0, 0.0, 0.33, 0.27, 0.035, M("#b55a30", 0.8))
-    gcyl(0.0, 0.0, 0.25, 0.3, 0.33, M(SOIL, 0.95), 32)
-    for k in range(4):
-        gcyl(0.0, 0.0, 0.045 - k * 0.005, 0.33 + k * 0.08, 0.41 + k * 0.08, M("#8a6a4a", 0.9))
-    for k in range(9):
-        a = k * math.tau / 9 + 0.2
-        length = 0.38 + 0.04 * (k % 3)
-        leaf = [(0, 0), (length * 0.3, -0.06), (length, 0), (length * 0.3, 0.06)]
-        o = gprism(leaf, 0.0, 0.012, M(LEAF if k % 2 else LEAF_D, 0.6))
-        spin(o, (0, 0.35 + 0.1 * (k % 2), -a), (0, 0, 0))
-        move(o, (0, 0, 0.66))
-    gsph(0.0, 0.0, 0.67, 0.06, M(LEAF_D))
-    gbox(0.12, 0.2, 0.22, 0.21, 0.12, 0.22, M(WHITE))                             # price tag
-
-
 def garden_bench():
     iron = M("#2f4a3a", 0.5, 0.4)
     slat = M("#b8834a", 0.6)
@@ -842,9 +825,9 @@ def garden_bench():
         z = 0.42 + i * 0.09
         gbox(-0.42, -0.4, 1.42, -0.33, z, z + 0.06, slat, 0.01)
     gbox(0.9, -0.2, 1.2, 0.15, 0.36, 0.38, M("#5f7896", 0.8))                    # a seed packet... cushion
-    gcyl(0.2, 0.0, 0.07, 0.36, 0.48, M(TERRA, 0.8))                               # pot of flowers
-    for k, c in enumerate(("#e87ab0", "#f2c84b", "#e87ab0")):
-        gsph(0.2 + 0.03 * (k - 1), 0.02 * (k - 1), 0.52, 0.04, M(c))
+    gcyl(0.2, 0.0, 0.08, 0.36, 0.5, M("#4f9a46", 0.4))                             # watering can
+    o = gcyl(0.32, 0.0, 0.015, 0.4, 0.55, M("#4f9a46", 0.4))
+    spin(o, (0, 0.7, 0))
 
 
 def wheelbarrow():
@@ -856,11 +839,11 @@ def wheelbarrow():
     tray.data.transform(Matrix.Diagonal((1.55, 0.95, 1, 1)))
     spin(tray, (math.pi, 0, 0), (0, 0, 0))
     move(tray, (0.4, 0, 0.47))
-    gbox(-0.06, -0.38, 0.86, 0.38, 0.6, 0.61, M(SOIL, 0.95))                      # soil
-    for k in range(5):
-        x = 0.0 + k * 0.18
-        gsph(x, 0.15 * ((k % 3) - 1), 0.66, 0.07, M(LEAF))
-        gsph(x, 0.15 * ((k % 3) - 1), 0.72, 0.035, M(["#e87ab0", "#f2c84b", "#d9473f"][k % 3]))
+    gbox(0.05, -0.25, 0.7, 0.2, 0.45, 0.62, M("#3f6f9a", 0.9), 0.04)            # folded tarp
+    gbox(0.15, -0.2, 0.55, 0.15, 0.62, 0.64, M("#2f5a82", 0.9))
+    gbox(0.5, 0.1, 0.75, 0.3, 0.55, 0.65, M("#f2c84b", 0.9), 0.03)               # gardening gloves
+    o = gbox(-0.1, 0.18, 1.1, 0.22, 0.66, 0.69, M(WOOD_L))                       # rake
+    gbox(1.05, 0.05, 1.12, 0.35, 0.64, 0.68, M(CHROME, 0.3, 0.7))
     gcyl_y(-0.05, 0.05, 1.22, 0.18, 0.17, M(BLACK, 0.8), 24)                       # wheel
     gcyl_y(-0.06, 0.06, 1.22, 0.18, 0.05, M("#c8ccd2", 0.3, 0.7), 16)
     for s in (-1, 1):
@@ -870,23 +853,6 @@ def wheelbarrow():
         gbox(0.0, s * 0.25 - 0.02, 0.04, s * 0.25 + 0.02, 0.0, 0.32, M("#c8ccd2", 0.3, 0.7))   # stand
     o = gbox(0.9, 0.05, 1.4, 0.1, 0.65, 0.68, M(WOOD_L))                         # trowel
     gbox(1.3, 0.02, 1.42, 0.13, 0.64, 0.66, M("#c8ccd2", 0.3, 0.7))
-
-
-def tulip_planter():
-    gbox(-0.45, -0.35, 2.45, 0.35, 0.0, 0.34, M("#8a5a36", 0.7), 0.01)
-    for i in range(12):                                                           # planks
-        x = -0.45 + i * 0.2417
-        gbox(x, -0.355, x + 0.01, 0.355, 0.02, 0.32, M("#6a4428"))
-    gbox(-0.4, -0.3, 2.4, 0.3, 0.3, 0.33, M(SOIL, 0.95))
-    cols = ["#d9473f", "#f2c84b", "#e87ab0", "#f6f4ee", "#c55fa8"]
-    for i in range(12):
-        for j in range(3):
-            x = -0.3 + i * 0.235 + 0.06 * (j % 2)
-            y = -0.2 + j * 0.2
-            gcyl(x, y, 0.008, 0.33, 0.62, M(LEAF))
-            gbox(x - 0.03, y - 0.005, x + 0.03, y + 0.005, 0.33, 0.48, M(LEAF_D))
-            gcone(x, y, 0.035, 0.05, 0.6, 0.7, M(cols[(i + j * 2) % 5], 0.5), 8)
-    gbox(1.8, 0.34, 2.3, 0.36, 0.1, 0.25, M(WHITE))                               # label
 
 
 def sun_lounger():
@@ -912,28 +878,110 @@ def sun_lounger():
     gsph(0.9, 0.0, 0.38, 0.06, M("#e5584f", 0.4))                                  # beach ball? sunglasses
     gbox(1.2, -0.1, 1.35, 0.1, 0.34, 0.37, M("#3a3530"))                          # paperback
 
+def lawnmower():
+    green = M("#3f9a4a", 0.35, 0.2)
+    gprism(rounded_rect(-0.3, -0.28, 0.22, 0.28, 0.08), 0.08, 0.2, green)          # deck
+    gcyl(-0.05, 0.0, 0.13, 0.2, 0.3, M("#2a2d33", 0.5, 0.3))                       # engine
+    gcyl(-0.05, 0.0, 0.06, 0.3, 0.34, M(BLACK, 0.4))                               # filler cap
+    gbox(-0.25, -0.12, -0.18, 0.12, 0.2, 0.28, M("#d9473f", 0.4))                  # pull cord housing
+    for x, y in ((-0.25, -0.3), (-0.25, 0.3), (0.18, -0.3), (0.18, 0.3)):          # wheels
+        gcyl_y(y - 0.03, y + 0.03, x, 0.08, 0.08, M(BLACK, 0.8), 16)
+        gcyl_y(y - 0.035, y + 0.035, x, 0.08, 0.03, M("#f2c84b", 0.4), 12)
+    gbox(0.22, -0.24, 0.44, 0.24, 0.06, 0.3, M("#2a2d33", 0.6), 0.03)              # grass box
+    for k in range(4):
+        gbox(0.25, -0.2 + k * 0.12, 0.42, -0.17 + k * 0.12, 0.3, 0.305, M("#1c1d21"))
+    for s_ in (-1, 1):                                                            # handle
+        o = gbox(0.2, s_ * 0.2 - 0.015, 0.45, s_ * 0.2 + 0.015, 0.25, 0.28, M(CHROME, 0.3, 0.7))
+        spin(o, (0, -0.9, 0))
+        move(o, (0.05, 0, 0.12))
+    gcyl_y(-0.22, 0.22, 0.42, 0.55, 0.02, M(BLACK, 0.6))
+    gbox(0.38, -0.08, 0.44, 0.08, 0.5, 0.53, M("#d9473f", 0.4))                   # throttle bar
+    gbox(-0.32, 0.05, -0.12, 0.25, 0.0, 0.004, M(WHITE, 0.9))                     # instruction tag
 
-def l_planter():
-    brick = M("#b5653f", 0.9)
+
+def picnic_table():
+    timber = M("#b8834a", 0.65)
+    dark = M("#8a5a36", 0.7)
+    for i in range(4):                                                            # tabletop planks
+        y = -0.2 + i * 0.1
+        gbox(-0.45, y, 2.45, y + 0.085, 0.48, 0.52, timber, 0.01)
+    for s_ in (-1, 1):                                                            # bench seats
+        for i in range(2):
+            y = s_ * 0.3 + (i - 0.5) * 0.08 - 0.035
+            gbox(-0.45, y, 2.45, y + 0.07, 0.28, 0.31, timber, 0.01)
+    for x in (-0.2, 1.0, 2.2):                                                    # A-frames
+        for s_ in (-1, 1):
+            o = gbox(x - 0.03, -0.03, x + 0.03, 0.03, 0.0, 0.55, dark)
+            spin(o, (s_ * 0.55, 0, 0))
+            move(o, (0, -s_ * 0.13, 0))
+        gbox(x - 0.03, -0.42, x + 0.03, 0.42, 0.25, 0.28, dark)
+    gbox(0.1, -0.15, 0.6, 0.15, 0.52, 0.53, M("#d9473f", 0.9))                    # gingham cloth
+    for i in range(3):
+        gbox(0.1 + i * 0.17, -0.15, 0.18 + i * 0.17, 0.15, 0.531, 0.532, M(WHITE, 0.9))
+    gcyl(1.6, 0.0, 0.06, 0.52, 0.7, M("#f2c84b", 0.2))                            # citronella candle bucket
+    gbox(1.85, -0.12, 2.25, 0.12, 0.52, 0.66, M("#8a6a3c", 0.8), 0.03)            # picnic hamper
+    gbox(1.85, -0.12, 2.25, 0.12, 0.66, 0.68, M("#6a4a28", 0.8), 0.02)
+
+
+def rattan_set():
+    """Rattan corner set: woven frame on an L, cream cushions, scatter cushions."""
+    weave = M("#6a4a30", 0.85)
+    weave_l = M("#8a6440", 0.85)
     pts = [(-0.45, -0.45), (1.45, -0.45), (1.45, 0.45), (0.45, 0.45), (0.45, 1.45), (-0.45, 1.45)]
-    gprism(pts, 0.0, 0.36, brick)
-    for k in range(4):                                                            # mortar lines
-        z = 0.08 + k * 0.08
-        gprism([(x * 1.0 + (0.004 if x > 0 else -0.004), y + (0.004 if y > 0 else -0.004)) for x, y in pts],
-               z, z + 0.01, M("#d8d2c4", 0.9))
-    gprism([(-0.37, -0.37), (1.37, -0.37), (1.37, 0.37), (0.37, 0.37), (0.37, 1.37), (-0.37, 1.37)],
-           0.36, 0.38, M(SOIL, 0.95))
-    for i in range(5):                                                            # cabbages / lettuces
-        x = -0.2 + i * 0.36
-        gsph(x, -0.15, 0.44, 0.13, M("#7ab04a"), (1, 1, 0.7))
-        gsph(x, -0.15, 0.48, 0.08, M("#9ad06a"), (1, 1, 0.7))
-    for j in range(4):                                                            # carrot tops
-        for s in (-1, 1):
-            gcone(s * 0.12, 0.5 + j * 0.25, 0.04, 0.0, 0.38, 0.55, M(LEAF), 6)
-            gcyl(s * 0.12, 0.5 + j * 0.25, 0.025, 0.37, 0.39, M("#e07a2a"))
-    for x, y in ((1.2, 0.15), (0.2, 1.25)):
-        gcyl(x, y, 0.015, 0.38, 0.75, M(WOOD_L))                                   # canes
-    gbox(0.7, 0.2, 0.9, 0.3, 0.38, 0.4, M("#c8ccd2", 0.3, 0.7))                   # trowel
+    gprism(pts, 0.04, 0.3, weave)
+    for k in range(5):                                                            # weave bands
+        z = 0.07 + k * 0.05
+        gprism([(x + (0.004 if x > 0 else -0.004), y + (0.004 if y > 0 else -0.004)) for x, y in pts],
+               z, z + 0.015, weave_l)
+    for x, y in ((-0.4, -0.4), (1.4, -0.4), (1.4, 0.4), (-0.4, 1.4), (0.4, 1.4)):
+        gbox(x - 0.04, y - 0.04, x + 0.04, y + 0.04, 0.0, 0.05, M(BLACK, 0.6))      # feet
+    gbox(-0.45, -0.45, 1.45, -0.27, 0.3, 0.62, weave, 0.02)                        # back along top
+    gbox(-0.45, -0.45, -0.27, 1.45, 0.3, 0.62, weave, 0.02)                        # back along left
+    gbox(1.3, -0.27, 1.45, 0.45, 0.3, 0.48, weave, 0.02)                          # arms
+    gbox(-0.27, 1.3, 0.45, 1.45, 0.3, 0.48, weave, 0.02)
+    cream = M("#ece4d2", 0.9)
+    for x0, y0, x1, y1 in ((-0.25, -0.25, 0.42, 0.42), (0.46, -0.25, 1.28, 0.42), (-0.25, 0.46, 0.42, 1.28)):
+        gbox(x0, y0, x1, y1, 0.3, 0.4, cream, 0.04)                               # seat cushions
+    for x0, y0, x1, y1 in ((0.0, -0.4, 0.6, -0.25), (0.7, -0.4, 1.3, -0.25), (-0.4, 0.0, -0.25, 0.6), (-0.4, 0.7, -0.25, 1.3)):
+        gbox(x0, y0, x1, y1, 0.38, 0.66, cream, 0.04)                              # back cushions
+    gbox(-0.22, -0.22, 0.08, 0.08, 0.4, 0.58, M("#3f8a8a", 0.9), 0.05)            # scatter cushions
+    gbox(0.9, -0.22, 1.15, 0.03, 0.4, 0.56, M("#f2c84b", 0.9), 0.05)
+    gbox(-0.2, 0.9, 0.05, 1.15, 0.4, 0.56, M("#3f8a8a", 0.9), 0.05)
+
+
+def play_tunnel():
+    """Kids' pop-up play tunnel snaking along the S."""
+    r, z = 0.3, 0.31
+    cols = [M("#d9473f", 0.7), M("#f2c84b", 0.7), M("#3f7fd0", 0.7), M("#4f9a46", 0.7)]
+    k = 0
+    def run_x(x0, x1, y):
+        nonlocal k
+        n = max(1, round(abs(x1 - x0) / 0.2))
+        for i in range(n):
+            a = x0 + (x1 - x0) * i / n
+            b = x0 + (x1 - x0) * (i + 1) / n
+            gcyl_x(min(a, b), max(a, b), y, z, r, cols[k % 4], 20)
+            gcyl_x((a + b) / 2 - 0.01, (a + b) / 2 + 0.01, y, z, r + 0.015, M(WHITE, 0.4), 20)
+            k += 1
+    def run_y(y0, y1, x):
+        nonlocal k
+        n = max(1, round(abs(y1 - y0) / 0.2))
+        for i in range(n):
+            a = y0 + (y1 - y0) * i / n
+            b = y0 + (y1 - y0) * (i + 1) / n
+            gcyl_y(min(a, b), max(a, b), x, z, r, cols[k % 4], 20)
+            gcyl_y((a + b) / 2 - 0.01, (a + b) / 2 + 0.01, x, z, r + 0.015, M(WHITE, 0.4), 20)
+            k += 1
+    run_x(2.42, 1.0, 0.0)
+    gsph(1.0, 0.0, z, r, cols[k % 4])
+    run_y(0.0, 1.0, 1.0)
+    gsph(1.0, 1.0, z, r, cols[(k + 1) % 4])
+    run_x(1.0, -0.42, 1.0)
+    for x, y in ((2.44, 0.0), (-0.44, 1.0)):                                       # openings
+        gcyl_x(x - 0.02, x + 0.02, y, z, r + 0.03, M(WHITE, 0.4), 20)
+        gcyl_x(x - 0.025, x + 0.025, y, z, r - 0.04, M("#1c1d21", 0.9), 20)
+    gsph(-0.1, 1.0, 0.1, 0.09, M("#e5584f", 0.4))                                  # ball inside the mouth
+    gbox(1.7, 0.33, 2.1, 0.36, 0.05, 0.3, M(WHITE))                               # swing tag
 
 
 def canoe():
@@ -1010,26 +1058,6 @@ def hot_tub():
     for k in range(3):
         gsph(1.2 + k * 0.08, -0.3, 0.6, 0.012, M("#5cc8d8", 0.2, 0, 2.0))
     gsph(0.9, 0.2, 0.6, 0.05, M("#f2c84b", 0.4))                                   # duck
-
-
-def hedge():
-    """Topiary hedge on an S, in a long timber planter."""
-    cells = [(1, 0), (2, 0), (0, 1), (1, 1)]
-    for x, y in cells:
-        gbox(x - 0.45, y - 0.45, x + 0.45, y + 0.45, 0.0, 0.22, M("#8a5a36", 0.7), 0.01)
-    gbox(1.4, -0.45, 1.6, 0.45, 0.0, 0.22, M("#8a5a36", 0.7))
-    gbox(0.4, 0.55, 0.6, 1.45, 0.0, 0.22, M("#8a5a36", 0.7))
-    gbox(0.55, 0.4, 1.45, 0.6, 0.0, 0.22, M("#8a5a36", 0.7))
-    for x, y in cells:
-        gbox(x - 0.4, y - 0.4, x + 0.4, y + 0.4, 0.22, 0.5, M(LEAF_D, 0.9), 0.08)
-        for dx, dy in ((-0.2, -0.2), (0.2, -0.18), (-0.18, 0.2), (0.2, 0.2), (0.0, 0.0)):
-            gsph(x + dx, y + dy, 0.5 + 0.03 * ((x + y) % 2), 0.2, M(LEAF if (dx + dy) > 0 else "#448a3e", 0.9))
-    for x, y in ((0.5, 0.5),):
-        gbox(x - 0.4, y - 0.15, x + 0.4, y + 0.15, 0.22, 0.48, M(LEAF_D, 0.9), 0.06)
-        gbox(x - 0.15, y - 0.4, x + 0.15, y + 0.4, 0.22, 0.48, M(LEAF_D, 0.9), 0.06)
-    gsph(2.0, 0.0, 0.7, 0.1, M(LEAF, 0.9))                                         # topiary ball
-    gsph(0.0, 1.0, 0.7, 0.1, M(LEAF, 0.9))
-    gbox(1.8, 0.43, 2.3, 0.46, 0.05, 0.18, M(WHITE))                              # price tag
 
 
 def slide():
@@ -1182,8 +1210,8 @@ OBJECTS = [armchair, washer, fridge, wardrobe, bathtub, sofa, bookcase, corner_s
            rolled_rug, kitchen, double_bed, round_table,
            amp, kick_drum, guitar_case, keyboard, speaker_stack, double_bass, dj_booth, light_truss, piano,
            drum_kit, mixing_desk,
-           gnome, potted_palm, garden_bench, wheelbarrow, tulip_planter, sun_lounger, l_planter, canoe, ladder,
-           trampoline, hot_tub, hedge, slide, dressing_table, bbq, stage_monitors,
+           gnome, lawnmower, garden_bench, wheelbarrow, picnic_table, sun_lounger, rattan_set, canoe, ladder,
+           trampoline, hot_tub, play_tunnel, slide, dressing_table, bbq, stage_monitors,
            boxes_a, boxes_b, boxes_c]
 
 

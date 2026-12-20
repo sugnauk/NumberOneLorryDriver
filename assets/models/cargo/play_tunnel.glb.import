@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://gq5as4avjb8r"
-path="res://.godot/imported/l_planter.glb-95ba237788afb0e093ef0fd4fb203c5e.scn"
+uid="uid://b5ox11w02e65j"
+path="res://.godot/imported/play_tunnel.glb-c281c4b364018b64b2e25d82f6025a1b.scn"
 
 [deps]
 
-source_file="res://assets/models/cargo/l_planter.glb"
-dest_files=["res://.godot/imported/l_planter.glb-95ba237788afb0e093ef0fd4fb203c5e.scn"]
+source_file="res://assets/models/cargo/play_tunnel.glb"
+dest_files=["res://.godot/imported/play_tunnel.glb-c281c4b364018b64b2e25d82f6025a1b.scn"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bv3nw2n004x8r"
-path="res://.godot/imported/hedge.glb-65203cd6f1c4a5d2934ae27e7cddb755.scn"
+uid="uid://bojdb4oe2ndd1"
+path="res://.godot/imported/rattan_set.glb-69b94373c7973eebd621c9853334e10f.scn"
 
 [deps]
 
-source_file="res://assets/models/cargo/hedge.glb"
-dest_files=["res://.godot/imported/hedge.glb-65203cd6f1c4a5d2934ae27e7cddb755.scn"]
+source_file="res://assets/models/cargo/rattan_set.glb"
+dest_files=["res://.godot/imported/rattan_set.glb-69b94373c7973eebd621c9853334e10f.scn"]
 
 [params]
 

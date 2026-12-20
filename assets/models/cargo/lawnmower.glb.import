@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bdln6my3o1ren"
-path="res://.godot/imported/tulip_planter.glb-dd851e9f02f58829a296fb1b575f4d73.scn"
+uid="uid://cbytg474xussp"
+path="res://.godot/imported/lawnmower.glb-fb1f4b1b51d6700d183c276be49dcb60.scn"
 
 [deps]
 
-source_file="res://assets/models/cargo/tulip_planter.glb"
-dest_files=["res://.godot/imported/tulip_planter.glb-dd851e9f02f58829a296fb1b575f4d73.scn"]
+source_file="res://assets/models/cargo/lawnmower.glb"
+dest_files=["res://.godot/imported/lawnmower.glb-fb1f4b1b51d6700d183c276be49dcb60.scn"]
 
 [params]
 

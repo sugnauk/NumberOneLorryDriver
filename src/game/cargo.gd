@@ -13,7 +13,7 @@ const MODELS := "res://assets/models/cargo/"
 const THEMES := {
 	"removals": "House move",
 	"music": "Band on tour",
-	"garden": "Garden centre",
+	"garden": "Garden & leisure",
 }
 const THEME_ORDER := ["removals", "music", "garden"]
 
@@ -58,17 +58,17 @@ const OBJECTS := {
 	"drum_kit": ["Drum kit", "music", "T4", Color("#2f4f9a")],
 	"mixing_desk": ["Mixing desk", "music", "O4", Color("#3a3d44")],
 	"gnome": ["Garden gnome", "garden", "1", Color("#d9473f")],
-	"potted_palm": ["Potted palm", "garden", "1", Color("#4f9a46")],
+	"lawnmower": ["Lawnmower", "garden", "1", Color("#3f9a4a")],
 	"garden_bench": ["Garden bench", "garden", "I2", Color("#b8834a")],
 	"wheelbarrow": ["Wheelbarrow", "garden", "I2", Color("#4a8a4a")],
-	"tulip_planter": ["Tulip planter", "garden", "I3", Color("#e87ab0")],
+	"picnic_table": ["Picnic table", "garden", "I3", Color("#b8834a")],
 	"sun_lounger": ["Sun lounger", "garden", "I3", Color("#3f7fd0")],
-	"l_planter": ["Veg patch", "garden", "L3", Color("#b5653f")],
+	"rattan_set": ["Rattan corner set", "garden", "L3", Color("#8a6440")],
 	"canoe": ["Canoe", "garden", "I4", Color("#e07a2a")],
 	"ladder": ["Ladder", "garden", "I4", Color("#c8ccd2")],
 	"trampoline": ["Trampoline", "garden", "O4", Color("#3f7fd0")],
 	"hot_tub": ["Hot tub", "garden", "O4", Color("#5fc4d8")],
-	"hedge": ["Topiary hedge", "garden", "S4", Color("#4f9a46")],
+	"play_tunnel": ["Play tunnel", "garden", "S4", Color("#f2c84b")],
 	"slide": ["Playground slide", "garden", "S4", Color("#d9473f")],
 	"dressing_table": ["Dressing table", "removals", "T4", Color("#e8dcc8")],
 	"bbq": ["Barbecue", "garden", "T4", Color("#3a3d44")],

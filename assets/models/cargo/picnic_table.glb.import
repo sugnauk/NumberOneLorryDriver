@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://71gm62u2qwtf"
-path="res://.godot/imported/potted_palm.glb-5c1903d75b0f83524e79e7261295a5ba.scn"
+uid="uid://b8rcjvfkdsln1"
+path="res://.godot/imported/picnic_table.glb-7acd86fe1a1244be7ec90765b53f36a7.scn"
 
 [deps]
 
-source_file="res://assets/models/cargo/potted_palm.glb"
-dest_files=["res://.godot/imported/potted_palm.glb-5c1903d75b0f83524e79e7261295a5ba.scn"]
+source_file="res://assets/models/cargo/picnic_table.glb"
+dest_files=["res://.godot/imported/picnic_table.glb-7acd86fe1a1244be7ec90765b53f36a7.scn"]
 
 [params]
 

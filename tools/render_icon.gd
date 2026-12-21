@@ -2,7 +2,9 @@ extends SceneTree
 ## Renders the lorry cab on a transparent background for the app icon and
 ## the loading screen. Needs a display (xvfb-run) and the opengl3 driver:
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1024x1024 \
-##     --script res://tools/render_icon.gd -- OUT.png [yaw_deg] [pitch_deg]
+##     --script res://tools/render_icon.gd -- OUT.png [yaw_deg] [pitch_deg] [road]
+## With "road" the cab sits on a road that runs towards the viewer, seen
+## through a perspective camera, so the lorry drives out of the picture.
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -44,14 +46,45 @@ func _initialize() -> void:
 		first = false
 	var c := box.get_center()
 	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = box.size.length() * 0.86
 	var dir := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, 1)
 	world.add_child(cam)
-	cam.look_at_from_position(c + dir * 20.0, c, Vector3.UP)
+	if args.size() > 3 and args[3] == "road":
+		_build_road(world, box.position.y)
+		cam.fov = 34.0
+		var dist := box.size.length() * 2.05
+		cam.look_at_from_position(c + dir * dist, c + Vector3(-0.2, 0.55, -0.35), Vector3.UP)
+	else:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = box.size.length() * 0.86
+		cam.look_at_from_position(c + dir * 20.0, c, Vector3.UP)
 	for i in 8:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(out)
 	print("icon render saved ", out)
 	quit()
+
+
+## The cab faces -x: a road along x with kerbs; the rest stays transparent
+## so the icon's own background shows through as the verge.
+func _build_road(world: Node3D, gy: float) -> void:
+	var parts := [
+		[Vector3(400, 0.02, 4.2), Vector3(0, gy - 0.012, 0), Color("#2b2826")],      # tarmac
+		[Vector3(400, 0.12, 0.22), Vector3(0, gy + 0.02, 2.2), Color("#b7ada0")],    # kerbs
+		[Vector3(400, 0.12, 0.22), Vector3(0, gy + 0.02, -2.2), Color("#b7ada0")],
+		[Vector3(400, 0.01, 0.1), Vector3(0, gy, 1.85), Color("#ece4d0")],           # edge lines
+		[Vector3(400, 0.01, 0.1), Vector3(0, gy, -1.85), Color("#ece4d0")],
+	]
+	for k in range(-60, 30):
+		parts.append([Vector3(1.6, 0.01, 0.12), Vector3(k * 3.6, gy - 0.004, 0), Color("#ece4d0")])
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[0]
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = p[2]
+		m.roughness = 0.9
+		mi.material_override = m
+		mi.position = p[1]
+		world.add_child(mi)

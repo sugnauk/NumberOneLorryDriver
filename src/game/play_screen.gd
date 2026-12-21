@@ -119,6 +119,7 @@ var pinch_mid := Vector2.ZERO
 var touch_mode := false            # last pointer input came from a touchscreen
 var finger_down := false           # a finger is on the screen right now
 var focus_piece := -1              # loaded piece showing the floating Rotate / Put back bar
+var press_toggle := false          # pressed the piece already held: a tap puts it down
 var press_piece := -1              # loaded piece under a press that may become a drag
 var clear_armed := false           # Clear all waits for a second press
 var undo_btn: Button
@@ -1504,9 +1505,10 @@ func _on_card_down(k: int) -> void:
 		select_piece(k)
 		if selected != k:
 			return
+		press_toggle = false
 	else:
-		select_piece(k)  # toggles off
-		return
+		# already held: a drag carries it on, a plain tap puts it back down
+		press_toggle = true
 	dragging = true
 	drag_from_board = false
 	press_pos = get_viewport().get_mouse_position()
@@ -1888,6 +1890,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if pinching:
 			return
 		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			if finger_down:
+				return  # browsers echo touches as mouse moves too
 			touch_mode = false
 		elif event.button_mask == 0:
 			return
@@ -1979,6 +1983,12 @@ func _input(event: InputEvent) -> void:
 		var c: Vector2i = board.pick(rig.cam, at, _full_place())
 		var moved: bool = event.position.distance_to(press_pos) > 12.0
 		dragging = false
+		if not moved and press_toggle and selected >= 0:
+			press_toggle = false
+			select_piece(selected)  # toggles off
+			get_viewport().set_input_as_handled()
+			return
+		press_toggle = false
 		if moved and selected >= 0 and mode == "edit":
 			if c.x < 0 or not try_place(c):
 				# dropped off the trailer or somewhere it can't go: nothing changes
@@ -1988,6 +1998,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif dragging and event is InputEventMouseMotion:
 		_on_motion(event.position + _drag_lift())
+		# handled here, lifted: the plain hover in _unhandled_input would undo it
+		get_viewport().set_input_as_handled()
 
 
 ## Touch drags hold the piece above the finger, far enough that the whole
@@ -2047,6 +2059,7 @@ func _on_button(e: InputEventMouseButton) -> void:
 			var di: int = board.pick_dock(rig.cam, e.position)
 			if di >= 0 and mov.find(di) >= 0:
 				_on_card_down(mov.find(di))
+				press_pos = e.position
 				return
 		if selected >= 0:
 			if c.x >= 0:

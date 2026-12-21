@@ -1294,6 +1294,136 @@ var special_names := {}          # piece index -> display name (which stash a co
 var _variety := 0                # per-load shuffle of contraband kinds
 
 
+
+## The objective a special piece carries, {} for plain cargo:
+## {color, verb, done_verb, hint}.
+func objective_of(i: int) -> Dictionary:
+	var piece: Dictionary = L.pieces[i]
+	match piece.kind:
+		"parcel":
+			var bay := int(piece.deliver)
+			return {"color": Style.OBJ_SCAN, "verb": "SCAN ME" + (" · BAY %d" % bay if bay > 0 else ""),
+				"done_verb": "SCANNED" + (" · BAY %d" % bay if bay > 0 else ""),
+				"hint": "Objective: an inspector must scan this parcel" + (" and it must finish on bay %d" % bay if bay > 0 else "") + "."}
+		"contraband":
+			return {"color": Style.OBJ_HIDE, "verb": "HIDE IT", "done_verb": "HIDE IT",
+				"hint": "Objective: keep this out of every scanner, inspector and sniffer dog."}
+		"crystal":
+			return {"color": Style.OBJ_FRAGILE, "verb": "FRAGILE", "done_verb": "FRAGILE",
+				"hint": "Objective: no inspector may bump or scan this lab."}
+	return {}
+
+
+## A floating tag over a piece with an objective: a coloured pill with the job
+## to do, and a pulsing ring round its footprint so it stands out from plain cargo.
+func _objective_marker(i: int, cells: Array, top: float, goal: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	n.name = "objective"
+	var ctr := Vector2.ZERO
+	for c in cells:
+		ctr += Vector2(c.x, c.y)
+	ctr /= cells.size()
+	# pick the cell nearest the middle so the tag sits on the piece itself
+	var best: Vector2i = cells[0]
+	for c in cells:
+		if Vector2(c.x, c.y).distance_to(ctr) < Vector2(best.x, best.y).distance_to(ctr):
+			best = c
+	var tag := Node3D.new()
+	tag.name = "tag"
+	tag.position = Vector3(best.x, top + 0.75, best.y - 0.42)
+	tag.scale = Vector3.ONE * 1.35
+	n.add_child(tag)
+	var text: String = goal.verb
+	var pill := MeshInstance3D.new()
+	pill.name = "pill"
+	var q := QuadMesh.new()
+	q.size = Vector2(0.085 * text.length() + 0.26, 0.34)
+	pill.mesh = q
+	var pm := StandardMaterial3D.new()
+	pm.albedo_color = goal.color
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pm.no_depth_test = true
+	pm.render_priority = 10
+	pill.material_override = pm
+	pill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tag.add_child(pill)
+	var lab := Label3D.new()
+	lab.name = "label"
+	lab.text = text
+	Style.fonts()
+	lab.font = Style.font_display_bold
+	lab.font_size = 64
+	lab.pixel_size = 0.0045
+	lab.outline_size = 0
+	lab.modulate = Color("#10141a")
+	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lab.no_depth_test = true
+	lab.render_priority = 11
+	tag.add_child(lab)
+	# a small pointer under the pill, down to the piece
+	var stem := MeshInstance3D.new()
+	var sq := QuadMesh.new()
+	sq.size = Vector2(0.05, 0.35)
+	stem.mesh = sq
+	stem.material_override = pm
+	stem.position = Vector3(0, -0.34, 0)
+	tag.add_child(stem)
+	# pulsing outline ring a little proud of the footprint
+	var ring := Node3D.new()
+	ring.name = "ring"
+	var rm := _mat(goal.color, 0.9, 2.0, true)
+	var cellset := {}
+	for c in cells:
+		cellset[c] = true
+	for c in cells:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if cellset.has(c + d):
+				continue
+			var e := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.07 if d.x != 0 else 1.14, 0.04, 1.14 if d.x != 0 else 0.07)
+			e.mesh = bm
+			e.material_override = rm
+			e.position = Vector3(c.x + d.x * 0.55, 0.04, c.y + d.y * 0.55)
+			ring.add_child(e)
+	n.add_child(ring)
+	_shadows(n, false)
+	n.set_meta("goal", goal)
+	return n
+
+
+## Keep objective tags current: a parcel's tag turns green once it is scanned.
+func _update_objectives(s: Dictionary) -> void:
+	var scanned: Array = s.get("scanned", [])
+	for i in range(piece_nodes.size()):
+		var m: Node3D = piece_nodes[i].get_node_or_null("objective")
+		if m == null:
+			continue
+		var goal: Dictionary = m.get_meta("goal")
+		var done: bool = L.pieces[i].kind == "parcel" and scanned.has(i)
+		var lab: Label3D = m.get_node("tag/label")
+		var pill: MeshInstance3D = m.get_node("tag/pill")
+		lab.text = goal.done_verb if done else goal.verb
+		(pill.material_override as StandardMaterial3D).albedo_color = Style.GREEN if done else goal.color
+		(pill.mesh as QuadMesh).size.x = 0.085 * lab.text.length() + 0.26
+		m.get_node("ring").visible = not done
+
+
+func _animate_objectives() -> void:
+	var pulse := 0.5 + 0.5 * sin(_time * 4.0)
+	for i in range(piece_nodes.size()):
+		var m: Node3D = piece_nodes[i].get_node_or_null("objective")
+		if m == null or not piece_nodes[i].visible:
+			continue
+		var tag: Node3D = m.get_node("tag")
+		tag.position.y = tag.get_meta("y0", tag.position.y)
+		if not tag.has_meta("y0"):
+			tag.set_meta("y0", tag.position.y)
+		tag.position.y += sin(_time * 2.6 + i) * 0.06
+		var ring: Node3D = m.get_node("ring")
+		ring.scale = Vector3.ONE * (1.0 + 0.025 * pulse)
+
 func _make_piece(i: int, ghost := false) -> Node3D:
 	var piece: Dictionary = L.pieces[i]
 	var root := Node3D.new()
@@ -1349,7 +1479,7 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 				d.rotation.y = PI if int(piece.phase) != 0 else 0.0
 				body.add_child(d)
 			"parcel":
-				if int(piece.deliver) > 0:
+				if int(piece.deliver) > 0 and ghost:
 					var tag := Label3D.new()
 					tag.text = str(int(piece.deliver))
 					tag.font_size = 110
@@ -1359,7 +1489,10 @@ func _make_piece(i: int, ghost := false) -> Node3D:
 					tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 					tag.position = Vector3(off.x, top + 0.35, off.y)
 					body.add_child(tag)
-	body.add_child(_holo(cells, color))
+	var goal := objective_of(i)
+	body.add_child(_holo(cells, goal.color if not goal.is_empty() else color))
+	if not goal.is_empty() and not ghost:
+		root.add_child(_objective_marker(i, cells, top, goal))
 	if ghost:
 		_override_all(root, _mat(color, 0.45, 0.4))
 		_shadows(root, false)
@@ -1446,6 +1579,7 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 	if int(a.get("shift", 0)) != int(b.get("shift", 0)):
 		show_snapshot(b)  # a new shift starts afresh: no gliding back to the start
 		return
+	_update_objectives(b)
 	var e := t * t * (3.0 - 2.0 * t)
 	if not _editing:
 		for i in _anims:
@@ -1864,6 +1998,7 @@ func _process(delta: float) -> void:
 	_animate_dock(delta)
 	if reduce_motion:
 		return
+	_animate_objectives()
 	for k in range(insp_nodes.size()):
 		var marker: Node3D = insp_nodes[k].get_node_or_null("marker")
 		if marker:

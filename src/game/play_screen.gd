@@ -781,8 +781,12 @@ func _refresh_hold() -> void:
 			waiting += 1
 	if selected >= 0:
 		var piece: Dictionary = L.pieces[mov[selected]]
-		info_label.text = "[b][color=#eef1ea]%s[/color][/b] · %s\n[color=#6f7c86]%s[/color]" % [
-			Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, ""),
+		var goal: Dictionary = board.objective_of(mov[selected])
+		var lead := "[b][color=#eef1ea]%s[/color][/b] · %s" % [Style.KIND_NAMES.get(piece.kind, "Cargo"), Style.KIND_RULES.get(piece.kind, "")]
+		if not goal.is_empty():
+			lead = "[b][color=#%s]%s · %s[/color][/b]  %s" % [goal.color.to_html(false), goal.verb,
+				Style.KIND_NAMES.get(piece.kind, "Cargo"), goal.hint]
+		info_label.text = "%s\n[color=#6f7c86]%s[/color]" % [lead,
 			"Tap the trailer to load it" if touch_mode else "Click the trailer to load it · R or right-click turns it · Esc puts it down"]
 	elif waiting > 0:
 		info_label.text = "%d piece%s still on the dock. %s" % [
@@ -808,7 +812,7 @@ func _refresh_goals(snap) -> void:
 			parcels += 1
 	if parcels > 0:
 		var sc: int = snap.scanned.size() if snap != null else 0
-		chips.append(["Parcels scanned %d/%d" % [sc, parcels], sc == parcels, "Each priority parcel must be scanned."])
+		chips.append(["Parcels scanned %d/%d" % [sc, parcels], sc == parcels, "Each priority parcel (blue SCAN ME tag) must be scanned by an inspector.", Style.OBJ_SCAN])
 	if L.pads.size() > 0:
 		# count bays holding the parcel addressed to them (placements while editing, snapshot in playback)
 		var pl: Array = snap.place if snap != null else _full_place()
@@ -819,17 +823,17 @@ func _refresh_goals(snap) -> void:
 				if pp != null and int(L.pieces[i].deliver) == int(pad.id) and int(pp.get("layer", 0)) == 0 and L.cells_of(i, pp).has(pad.at):
 					ok += 1
 					break
-		chips.append(["Bays filled %d/%d" % [ok, L.pads.size()], ok == L.pads.size(), "A parcel marked with a bay number must finish on that bay."])
+		chips.append(["Bays filled %d/%d" % [ok, L.pads.size()], ok == L.pads.size(), "A parcel marked with a bay number must finish on that bay.", Style.OBJ_SCAN])
 	var has_contraband := false
 	for p in L.pieces:
 		has_contraband = has_contraband or p.kind == "contraband"
 	if has_contraband:
-		chips.append(["Contraband unseen", snap != null and snap.fail.find("Caught") < 0, "Never let an inspector bump or scan the contraband."])
+		chips.append(["Contraband unseen", snap != null and snap.fail.find("Caught") < 0, "Never let an inspector bump or scan the contraband (red HIDE IT tag).", Style.OBJ_HIDE])
 	var has_crystal := false
 	for p in L.pieces:
 		has_crystal = has_crystal or p.kind == "crystal"
 	if has_crystal:
-		chips.append(["Lab untouched", snap != null and snap.fail.find("crystal") < 0, "Never bump or scan the home-brew lab."])
+		chips.append(["Lab untouched", snap != null and snap.fail.find("crystal") < 0, "Never bump or scan the home-brew lab (purple FRAGILE tag).", Style.OBJ_FRAGILE])
 	var exact := int(L.goals.get("exact_turns", 0))
 	if exact > 0:
 		chips.append(["Finish on turn %d exactly" % exact, false, "The last inspector must leave on exactly this turn."])
@@ -846,7 +850,20 @@ func _refresh_goals(snap) -> void:
 		p.tooltip_text = ch[2]
 		p.mouse_filter = Control.MOUSE_FILTER_PASS
 		var lab := Style.label(("✓ " if ch[1] else "") + ch[0], 13 if compact else 16, Style.INK, true)
-		p.add_child(lab)
+		if ch.size() > 3:
+			# objective chips carry the colour of the tags on their cargo
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6 if compact else 8)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var dot := ColorRect.new()
+			dot.color = ch[3]
+			dot.custom_minimum_size = Vector2(6 if compact else 8, 0)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(dot)
+			row.add_child(lab)
+			p.add_child(row)
+		else:
+			p.add_child(lab)
 		if ch[0] == "":
 			p.add_theme_stylebox_override("panel", Style.block(Color("#2b5f8a") if not ch[1] else Style.GREEN.darkened(0.45), 12, 2 if compact else 3, 6 if compact else 10))
 			rain_label = lab

@@ -12,6 +12,10 @@ const AMBER := Color("#f2b84b")
 const RED := Color("#e5584f")
 const GREEN := Color("#64c08a")
 const CYAN := Color("#5cc8d8")
+## Cargo that carries an objective: its glow, tag and goal chip share a colour.
+const OBJ_SCAN := Color("#3fc8ff")       # priority parcel: must be scanned
+const OBJ_HIDE := Color("#ff4d5e")       # contraband: must never be scanned, bumped or sniffed
+const OBJ_FRAGILE := Color("#c68cff")    # crystal lab: must never be bumped or scanned
 
 const KIND_COLORS := {
 	"crate": Color("#c9a26b"),

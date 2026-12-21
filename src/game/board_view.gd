@@ -990,7 +990,7 @@ func _exit_strip(c: Vector2i) -> Node3D:
 	var sm := BoxMesh.new()
 	sm.size = Vector3(0.34, 0.05, 0.96)
 	strip.mesh = sm
-	strip.material_override = _mat(Style.GREEN.darkened(0.15))
+	strip.material_override = _mat(Style.YARD_GREEN.darkened(0.15))
 	strip.position = Vector3(0, -0.005, 0)
 	root.add_child(strip)
 	for side in [-1, 1]:
@@ -1405,7 +1405,7 @@ func _update_objectives(s: Dictionary) -> void:
 		var lab: Label3D = m.get_node("tag/label")
 		var pill: MeshInstance3D = m.get_node("tag/pill")
 		lab.text = goal.done_verb if done else goal.verb
-		(pill.material_override as StandardMaterial3D).albedo_color = Style.GREEN if done else goal.color
+		(pill.material_override as StandardMaterial3D).albedo_color = Style.YARD_GREEN if done else goal.color
 		(pill.mesh as QuadMesh).size.x = 0.085 * lab.text.length() + 0.26
 		m.get_node("ring").visible = not done
 
@@ -1658,7 +1658,7 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 		var on := stamped.has(c)
 		if not sn.has_meta("stamped") or sn.get_meta("stamped") != on:
 			sn.set_meta("stamped", on)
-			_tint(sn, Style.GREEN if on else Color("#c7262b"), "seal_red")
+			_tint(sn, Style.YARD_GREEN if on else Color("#c7262b"), "seal_red")
 	# gates
 	for c in gate_nodes:
 		var g: Node3D = gate_nodes[c]
@@ -1783,7 +1783,7 @@ func show_ghost(i: int, place: Dictionary, valid: bool) -> void:
 	n.transform = _place_transform(i, place)
 	n.position.y += 0.06
 	if not valid:
-		_override_all(n, _mat(Style.RED, 0.5, 0.6))
+		_override_all(n, _mat(Style.YARD_RED, 0.5, 0.6))
 	ghost_root.add_child(n)
 
 
@@ -1801,7 +1801,7 @@ func play_events(s: Dictionary) -> void:
 			"scan":
 				_scan_beam(ev)
 			"stamp":
-				_burst(Vector3(int(ev.at[0]), 0.1, int(ev.at[1])), Style.GREEN, 18)
+				_burst(Vector3(int(ev.at[0]), 0.1, int(ev.at[1])), Style.YARD_GREEN, 18)
 			"crystal":
 				_burst(Vector3(int(ev.at[0]), 0.5, int(ev.at[1])), Color("#8ee8e0"), 40)
 			"caught", "sniffed":
@@ -1825,7 +1825,7 @@ func _scan_beam(ev: Dictionary) -> void:
 	var len := start.distance_to(end) - 0.4
 	bm.size = Vector3(maxf(len, 0.1), 0.06, 0.06)
 	beam.mesh = bm
-	beam.material_override = _mat(Style.CYAN, 0.8, 3.0, true)
+	beam.material_override = _mat(Style.YARD_CYAN, 0.8, 3.0, true)
 	beam.position = (start + end) * 0.5
 	beam.look_at_from_position(beam.position, end, Vector3.UP)
 	beam.rotate_object_local(Vector3.UP, PI / 2)
@@ -1862,7 +1862,7 @@ func _burst(at: Vector3, color: Color, amount: int) -> void:
 
 func celebrate() -> void:
 	for i in range(5):
-		var c: Color = [Style.AMBER, Style.GREEN, Style.CYAN, Style.RED, Color.WHITE][i]
+		var c: Color = [Style.AMBER, Style.YARD_GREEN, Style.YARD_CYAN, Style.YARD_RED, Color.WHITE][i]
 		_burst(center() + Vector3(randf_range(-1.5, 1.5), 1.5, randf_range(-1.5, 1.5)), c, 30)
 
 

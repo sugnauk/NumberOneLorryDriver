@@ -5,6 +5,7 @@ const Style = preload("res://src/game/style.gd")
 const Flavour = preload("res://src/game/flavour.gd")
 const Cargo = preload("res://src/game/cargo.gd")
 const LedgerPack = preload("res://src/ui/ledger_pack.gd")
+const W = preload("res://src/ui/widgets.gd")
 
 
 static func _vbox(sep := 12) -> VBoxContainer:
@@ -21,85 +22,122 @@ static func _center(child: Control) -> CenterContainer:
 
 
 class Title extends Control:
+	## The title is a Ministry form clipped to a board over the yard, with the
+	## start button as a red rubber stamp.
 	var main
-	var shade: ColorRect
+	var card: PanelContainer
 	var box: VBoxContainer
 	var big: Array = []
 	var wides: Array = []
+	var grid: GridContainer
+	var approved: Control
+	var subtitle: Label
 
 	func _init(m) -> void:
 		main = m
 		theme = Style.theme()
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		shade = ColorRect.new()
-		shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		shade.custom_minimum_size.x = 620
-		shade.offset_right = 620
-		shade.color = Color(0.05, 0.07, 0.09, 0.72)
+		var shade := ColorRect.new()
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shade.color = Color(0.06, 0.04, 0.02, 0.25)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
+		card = PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 34))
+		card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		card.grow_vertical = Control.GROW_DIRECTION_BOTH
+		card.rotation_degrees = -1.2
+		add_child(card)
+		card.add_child(W.Ruled.new(30.0, 150.0, false))
 		var v := VBoxContainer.new()
 		box = v
-		v.add_theme_constant_override("separation", 14)
-		v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		v.offset_left = 70
-		v.offset_right = 600
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		add_child(v)
-		v.add_child(Style.label("THE MINISTRY OF CONTAINERS PRESENTS", 16, Style.AMBER, true, true))
-		var t1 := Style.label("NUMBER ONE", 86, Style.INK, true, true)
-		t1.add_theme_constant_override("line_spacing", -20)
-		v.add_child(t1)
-		var t2 := Style.label("LORRY DRIVER", 86, Style.AMBER, true, true)
-		v.add_child(t2)
+		v.add_theme_constant_override("separation", 10)
+		card.add_child(v)
+		var form := Style.label("MINISTRY OF CONTAINERS  ·  FORM LD-1", 13, Style.MUTED)
+		form.add_theme_font_override("font", Style.font_type)
+		v.add_child(form)
+		var t1 := Style.label("NUMBER ONE", 78, Style.INK, true, true)
+		var name_box := VBoxContainer.new()
+		name_box.add_theme_constant_override("separation", -22)
+		name_box.add_child(t1)
+		var t2 := Style.label("LORRY DRIVER", 78, Style.STAMP, true, true)
+		name_box.add_child(t2)
+		v.add_child(name_box)
 		big = [t1, t2]
-		var sub := Style.label("A packing puzzle about clockwork inspectors.\nLoad the trailer. The gaps you leave are their only route.", 19, Style.MUTED)
+		var sub := Style.label("A packing puzzle about clockwork inspectors. Load the trailer: the gaps you leave are their only route.", 18, Style.MUTED)
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub.custom_minimum_size.x = 470
+		subtitle = sub
 		v.add_child(sub)
+		var driver := Style.label("Driver: ______________    Depot: 7", 15, Style.INK)
+		driver.add_theme_font_override("font", Style.font_type)
+		v.add_child(driver)
 		var gap := Control.new()
-		gap.custom_minimum_size.y = 18
+		gap.custom_minimum_size.y = 8
 		v.add_child(gap)
 		var next: Dictionary = main.next_level_index()
-		var cont := Style.button("  Continue: %s  ›" % next.title if next.index > 0 else "  Start the first shift  ›", func(): main.play_level(next.index))
-		Style.chunky(cont, Style.AMBER, Style.BG, 12, 6, 16)
-		cont.add_theme_font_size_override("font_size", 22)
-		cont.custom_minimum_size.y = 56
-		cont.custom_minimum_size = Vector2(380, 56)
+		var cont := Style.button(("Continue: %s  ▶" % next.title) if next.index > 0 else "Start shift  ▶", func(): main.play_level(next.index))
+		Style.stamp_button(cont, 26)
+		cont.custom_minimum_size = Vector2(420, 62)
+		cont.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		wides.append(cont)
-		cont.add_theme_font_size_override("font_size", 22)
 		v.add_child(cont)
-		v.add_child(_wide(Style.button("Choose a shipment", func(): main.show_select(-1))))
-		v.add_child(_wide(Style.button("Transport ledger", func(): main.show_ledger())))
-		v.add_child(_wide(Style.button("Settings", func(): main.show_settings())))
+		grid = GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		v.add_child(grid)
+		grid.add_child(Style.button("Shipments", func(): main.show_select(-1)))
+		grid.add_child(Style.button("Transport ledger", func(): main.show_ledger()))
+		grid.add_child(Style.button("Settings", func(): main.show_settings()))
+		grid.add_child(Style.button("Credits", func(): main.show_credits()))
 		if bool(main.save.setting("dev", false)):
-			v.add_child(_wide(Style.button("Level workshop (developer)", func(): main.show_editor({}))))
-		v.add_child(_wide(Style.button("Credits", func(): main.show_credits())))
-		var foot := Style.label("Progress saves automatically on this device.", 14, Style.MUTED)
+			grid.add_child(Style.button("Level workshop", func(): main.show_editor({})))
+		for b in grid.get_children():
+			(b as Button).custom_minimum_size = Vector2(205, 48)
+		var foot := Style.label("Progress saves automatically on this device.", 12, Style.MUTED)
+		foot.add_theme_font_override("font", Style.font_type)
 		v.add_child(foot)
-
-	func _wide(b: Button) -> Button:
-		b.custom_minimum_size = Vector2(380, 48)
-		wides.append(b)
-		return b
+		var layer := W.overlay(card)
+		layer.add_child(W.Clip.new(34 * 0.6))
+		approved = W.Stamp.new("APPROVED", Style.STAMP, 14.0, 30, "DEPOT 7")
+		approved.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		approved.offset_left = -approved.size.x + 14
+		approved.offset_right = 14
+		approved.offset_top = -6
+		approved.offset_bottom = -6 + approved.size.y
+		approved.modulate.a = 0.8
+		layer.add_child(approved)
 
 	func _ready() -> void:
 		get_viewport().size_changed.connect(_fit)
 		_fit()
+		_fit.call_deferred()   # labels report their new font size a frame later
 
-	## Narrow (portrait) screens: full-width shade, smaller title.
+	## Narrow (portrait) screens: the form fills the width, smaller title.
 	func _fit() -> void:
-		var w := get_viewport_rect().size.x
-		var narrow := w < 760
-		var sw := w if narrow else 620.0
-		shade.custom_minimum_size.x = sw
-		shade.offset_right = sw
-		box.offset_left = 28 if narrow else 70
-		box.offset_right = (sw - 28) if narrow else 600
+		var vp := get_viewport_rect().size
+		var narrow := vp.x < 760
+		var cw := (vp.x - 24.0) if narrow else 540.0
+		var pad := 18.0 if narrow else 34.0
+		card.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, int(pad)))
+		card.custom_minimum_size.x = cw
+		card.offset_left = 12 if narrow else maxf(40.0, vp.x * 0.05)
+		card.offset_right = card.offset_left + cw
+		card.rotation_degrees = 0.0 if narrow else -1.2
 		for t in big:
-			t.add_theme_font_size_override("font_size", 58 if narrow else 86)
+			t.add_theme_font_size_override("font_size", 50 if narrow else 78)
+		var inner := cw - 2 * pad
+		subtitle.custom_minimum_size.x = inner
 		for b in wides:
-			b.custom_minimum_size.x = minf(380, sw - 56)
+			b.custom_minimum_size.x = minf(420, inner)
+		for b in grid.get_children():
+			(b as Button).custom_minimum_size.x = (inner - 10) * 0.5
+		approved.visible = not narrow
+		card.reset_size()
+		card.offset_top = -card.get_combined_minimum_size().y * 0.5
+		card.offset_bottom = card.get_combined_minimum_size().y * 0.5
 
 
 class Select extends Control:
@@ -120,7 +158,7 @@ class Select extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var bg := ColorRect.new()
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.05, 0.07, 0.09, 0.8)
+		bg.color = Color(Style.DESK, 0.88)
 		add_child(bg)
 		root = BoxContainer.new()
 		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -135,9 +173,9 @@ class Select extends Control:
 		left.custom_minimum_size.x = 380
 		root.add_child(left)
 		var head := HBoxContainer.new()
-		head.add_child(Style.button("‹ Back", func(): main.show_title()))
+		head.add_child(Style.button("◀ Depot", func(): main.show_title()))
 		left.add_child(head)
-		left.add_child(Style.label("SHIPPING SCHEDULE", 34, Style.INK, true, true))
+		left.add_child(Style.label("SHIPPING SCHEDULE", 34, Style.LIGHT, true, true))
 		scroll = ScrollContainer.new()
 		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -157,22 +195,33 @@ class Select extends Control:
 			b.text = "%2d  %s%s" % [int(c.number), c.title, "" if open else "   (locked)"]
 			b.disabled = not open
 			b.custom_minimum_size = Vector2(360, 50)
-			var count := Style.label("%d/%d" % [done, ids.size()], 16, Style.GREEN if done == ids.size() else Style.MUTED, true)
+			var count := Style.label("%d/%d" % [done, ids.size()], 15, Style.OK if done == ids.size() else Style.MUTED, true)
+			count.add_theme_font_override("font", Style.font_type)
 			count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(count)
 			list.add_child(b)
 			chapter_buttons.append(b)
+		# the chapter's shipments are dockets on a clipped sheet
+		var sheet := PanelContainer.new()
+		sheet.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 28))
+		sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		root.add_child(sheet)
 		var rscroll := ScrollContainer.new()
 		rscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		root.add_child(rscroll)
+		sheet.add_child(rscroll)
+		W.overlay(sheet).add_child(W.Clip.new(28 * 0.6))
 		var right := VBoxContainer.new()
 		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		right.add_theme_constant_override("separation", 12)
 		rscroll.add_child(right)
-		chapter_title = Style.label("", 44, Style.AMBER, true, true)
+		var form := Style.label("MINISTRY OF CONTAINERS  ·  SHIPPING SCHEDULE", 12, Style.MUTED)
+		form.add_theme_font_override("font", Style.font_type)
+		right.add_child(form)
+		chapter_title = Style.label("", 44, Style.INK, true, true)
 		right.add_child(chapter_title)
 		chapter_blurb = Style.label("", 18, Style.MUTED)
 		chapter_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -212,7 +261,7 @@ class Select extends Control:
 
 	func _size_cards() -> void:
 		var vp := get_viewport_rect().size
-		var w := (vp.x - 32 - 12 - 12) / float(levels_box.columns) if narrow else 250.0
+		var w := (vp.x - 32 - 12 - 12 - 34) / float(levels_box.columns) if narrow else 250.0
 		for b in levels_box.get_children():
 			(b as Control).custom_minimum_size.x = w
 
@@ -220,6 +269,13 @@ class Select extends Control:
 		chapter = ci
 		var c: Dictionary = main.campaign.chapters[ci]
 		chapter_title.text = "Chapter %d — %s" % [int(c.number), c.title]
+		for i in range(chapter_buttons.size()):
+			var cb: Button = chapter_buttons[i]
+			if i == ci:
+				Style.chunky(cb, Style.KRAFT, Style.INK, 4, 4)
+			else:
+				for k in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+					cb.remove_theme_stylebox_override(k)
 		var who: String = Style.INSPECTOR_TITLES.get(c.inspector, "")
 		chapter_blurb.text = "%s\n\nOn duty: %s. %s" % [c.blurb, who, Flavour.INSPECTOR_BIOS.get(c.inspector, "")]
 		for n in levels_box.get_children():
@@ -239,14 +295,16 @@ class Select extends Control:
 			v.offset_left = 14
 			v.offset_top = 10
 			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			v.add_child(Style.label("%d-%d" % [int(c.number), li + 1], 15, Style.AMBER, true, true))
+			var no := Style.label("No. %d-%d" % [int(c.number), li + 1], 13, Style.ACCENT)
+			no.add_theme_font_override("font", Style.font_type)
+			v.add_child(no)
 			v.add_child(Style.label(str(lv.title) if open else "Locked", 22, Style.INK if open else Style.MUTED, true, true))
 			var status := ""
 			if rec.get("done", false):
 				status = "✓ Cleared"
 				if rec.get("clockwork", false):
 					status += "   ⚙ Clockwork"
-			v.add_child(Style.label(status, 14, Style.GREEN))
+			v.add_child(Style.label(status, 14, Style.OK, true))
 			b.add_child(v)
 			levels_box.add_child(b)
 		if is_inside_tree():
@@ -264,16 +322,21 @@ class Settings extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var bg := ColorRect.new()
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.05, 0.07, 0.09, 0.82)
+		bg.color = Color(Style.DESK, 0.88)
 		add_child(bg)
 		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 30))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 14)
 		v.custom_minimum_size = Vector2(520, 0)
 		box = v
 		panel.add_child(v)
 		Style.scroll_center(self, panel)
-		v.add_child(Style.label("SETTINGS", 34, Style.INK, true, true))
+		W.overlay(panel).add_child(W.Clip.new(30 * 0.6))
+		var form := Style.label("FORM S-7  ·  DRIVER PREFERENCES", 12, Style.MUTED)
+		form.add_theme_font_override("font", Style.font_type)
+		v.add_child(form)
+		v.add_child(Style.label("SETTINGS", 40, Style.INK, true, true))
 		for item in [["music", "Music"], ["sfx", "Effects"], ["ambience", "Ambience"]]:
 			v.add_child(_slider(item[0], item[1]))
 		v.add_child(_toggle("trails", "Show inspector trails during playback"))
@@ -310,10 +373,12 @@ class Settings extends Control:
 				reset.text = "Really reset? Click again")
 		row.add_child(reset)
 		v.add_child(row)
-		v.add_child(Style.button("Done", func(): main.show_title()))
+		var done := Style.button("Done", func(): main.show_title())
+		Style.stamp_button(done, 22)
+		v.add_child(done)
 
 	func _ready() -> void:
-		var w := minf(520.0, get_viewport_rect().size.x - 64)
+		var w := minf(520.0, get_viewport_rect().size.x - 100)
 		box.custom_minimum_size.x = w
 		for s in sliders:
 			s.custom_minimum_size.x = w - 150
@@ -353,20 +418,27 @@ class Credits extends Control:
 	func _ready() -> void:
 		var vw := get_viewport_rect().size.x
 		if vw < 760:
-			Style.wrap_labels(box, vw - 64)
+			Style.wrap_labels(box, vw - 100)
 
 	func _init(m) -> void:
 		theme = Style.theme()
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var bg := ColorRect.new()
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.05, 0.07, 0.09, 0.85)
+		bg.color = Color(Style.DESK, 0.88)
 		add_child(bg)
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 30))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 12)
 		box = v
-		Style.scroll_center(self, v)
-		v.add_child(Style.label("NUMBER ONE LORRY DRIVER", 40, Style.AMBER, true, true))
+		panel.add_child(v)
+		Style.scroll_center(self, panel)
+		W.overlay(panel).add_child(W.Clip.new(30 * 0.6))
+		var form := Style.label("MINISTRY OF CONTAINERS  ·  CREDITS", 12, Style.MUTED)
+		form.add_theme_font_override("font", Style.font_type)
+		v.add_child(form)
+		v.add_child(Style.label("NUMBER ONE LORRY DRIVER", 40, Style.INK, true, true))
 		for line in ["Design, code, models and sound generated for this project.",
 			"Models: procedural, built with Blender (tools/blender/build_assets.py).",
 			"Audio: procedurally synthesised (tools/audio/build_audio.py).",
@@ -407,7 +479,7 @@ void fragment() {
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var bg := ColorRect.new()
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.05, 0.07, 0.09, 0.9)
+		bg.color = Color(Style.DESK, 0.92)
 		add_child(bg)
 		var sh := Shader.new()
 		sh.code = GREY
@@ -433,10 +505,10 @@ void fragment() {
 		# header
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 14)
-		head.add_child(Style.button("‹ Back", func(): main.show_title()))
+		head.add_child(Style.button("◀ Depot", func(): main.show_title()))
 		var tv := _vbox(0)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_child(Style.label("TRANSPORT LEDGER", 26 if narrow else 36, Style.INK, true, true))
+		tv.add_child(Style.label("TRANSPORT LEDGER", 26 if narrow else 36, Style.LIGHT, true, true))
 		var total := 0
 		var seen := 0
 		var moves := 0
@@ -446,10 +518,10 @@ void fragment() {
 			if n > 0:
 				seen += 1
 				moves += n
-		tv.add_child(Style.label("%d of %d items moved  ·  %d deliveries" % [seen, total, moves], 15 if narrow else 18, Style.AMBER))
+		tv.add_child(Style.label("%d of %d items moved  ·  %d deliveries" % [seen, total, moves], 15 if narrow else 18, Style.TAPE))
 		head.add_child(tv)
 		v.add_child(head)
-		var help := Style.label("Everything that has left the depot in a signed-off lorry. Tap an item to see its record.", 14, Style.MUTED)
+		var help := Style.label("Everything that has left the depot in a signed-off lorry. Tap an item to see its record.", 14, Style.LIGHT.darkened(0.25))
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		help.custom_minimum_size.x = minf(vw - 40, 700)
 		v.add_child(help)
@@ -491,7 +563,7 @@ void fragment() {
 		var name := Style.label(str(Cargo.THEMES[th]).to_upper(), 16, Style.INK, true, true)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(name)
-		h.add_child(Style.label("%d/%d" % [got, ids.size()], 15, Style.GREEN if got == ids.size() else Style.MUTED, true))
+		h.add_child(Style.label("%d/%d" % [got, ids.size()], 15, Style.OK if got == ids.size() else Style.MUTED, true))
 		v.add_child(h)
 		var pk: Dictionary = LedgerPack.pack(ids)
 		var board := Control.new()
@@ -570,10 +642,10 @@ void fragment() {
 		info.modulate.a = 0.0
 		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(info)
-		var th := Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 14, Style.AMBER, true, true)
+		var th := Style.label(str(Cargo.THEMES[o[1]]).to_upper(), 14, Style.TAPE, true, true)
 		th.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info.add_child(th)
-		var nm := Style.label(str(o[0]), 30 if narrow else 36, Style.INK, true, true)
+		var nm := Style.label(str(o[0]), 30 if narrow else 36, Style.LIGHT, true, true)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nm.custom_minimum_size.x = w
@@ -585,7 +657,7 @@ void fragment() {
 		for st in _stats(id):
 			stats.add_child(_stat(st[0], st[1], (w - 10.0 * (stats.columns - 1)) / stats.columns))
 		info.add_child(stats)
-		var hint := Style.label("Drag to turn  ·  tap outside to close", 13, Style.MUTED)
+		var hint := Style.label("Drag to turn  ·  tap outside to close", 13, Style.LIGHT.darkened(0.3))
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info.add_child(hint)
 		var c := CenterContainer.new()
@@ -651,10 +723,10 @@ void fragment() {
 	func _stat(value: String, caption: String, w: float) -> Control:
 		var v := _vbox(0)
 		v.custom_minimum_size.x = w
-		var big := Style.label(value, 26, Style.GREEN, true, true)
+		var big := Style.label(value, 26, Style.YARD_GREEN, true, true)
 		big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(big)
-		var cap := Style.label(caption, 13, Style.MUTED)
+		var cap := Style.label(caption, 13, Style.LIGHT.darkened(0.3))
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cap.custom_minimum_size.x = w
@@ -704,7 +776,7 @@ class EmptyCells extends Control:
 	func _draw() -> void:
 		for y in range(h):
 			for x in range(w):
-				draw_rect(Rect2(x * c + 2, y * c + 2, c - 4, c - 4), Color(1, 1, 1, 0.035))
+				draw_rect(Rect2(x * c + 2, y * c + 2, c - 4, c - 4), Color(Style.PAPER_RULE, 0.35))
 
 
 ## One cargo object drawn on its real crate cells, turned as the packer placed it.
@@ -788,7 +860,7 @@ class LedgerPiece extends Control:
 			var txt := "×%d" % count
 			var pos := Vector2(last) * c + Vector2(c - 4 - f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, c - 5)
 			draw_string_outline(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
-			draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Style.INK)
+			draw_string(f, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Style.LIGHT)
 
 
 ## A cargo model on a turntable in its own little world: drag to turn it,

@@ -240,7 +240,7 @@ func _build_ui() -> void:
 	# left: tools
 	var left := _panel_column(250)
 	root.add_child(left.get_parent().get_parent())
-	left.add_child(Style.label("WORKSHOP", 14, Style.AMBER, true, true))
+	left.add_child(Style.label("WORKSHOP", 14, Style.ACCENT, true, true))
 	left.add_child(Style.label("Tiles", 14, Style.MUTED))
 	var tg := GridContainer.new()
 	tg.columns = 3
@@ -318,7 +318,7 @@ func _build_ui() -> void:
 	# right: level settings + report
 	var right := _panel_column(320)
 	root.add_child(right.get_parent().get_parent())
-	right.add_child(Style.label("SHIPMENT", 14, Style.AMBER, true, true))
+	right.add_child(Style.label("SHIPMENT", 14, Style.ACCENT, true, true))
 	title_edit = _line(right, "Title", func(t): meta.title = t)
 	var sz := HBoxContainer.new()
 	right.add_child(sz)
@@ -343,7 +343,7 @@ func _build_ui() -> void:
 	right.add_child(stack_check)
 	intro_edit = _line(right, "Inspector line", func(t): meta.intro = t)
 	hint_edit = _line(right, "Hint", func(t): meta.hint = t)
-	right.add_child(Style.label("REPORT", 14, Style.AMBER, true, true))
+	right.add_child(Style.label("REPORT", 14, Style.ACCENT, true, true))
 	report = RichTextLabel.new()
 	report.bbcode_enabled = true
 	report.fit_content = true
@@ -560,7 +560,7 @@ func _build_piece_panel() -> void:
 	if sel_piece < 0 or sel_piece >= pieces.size():
 		return
 	var p: Dictionary = pieces[sel_piece]
-	piece_box.add_child(Style.label("Cargo #%d — %s, %d cells" % [sel_piece + 1, p.kind, p.cells.size()], 15, Style.AMBER, true))
+	piece_box.add_child(Style.label("Cargo #%d — %s, %d cells" % [sel_piece + 1, p.kind, p.cells.size()], 15, Style.ACCENT, true))
 	var ko := OptionButton.new()
 	for k in KINDS:
 		ko.add_item(k)
@@ -601,7 +601,7 @@ func _build_insp_panel() -> void:
 	if sel_insp < 0 or sel_insp >= inspectors.size():
 		return
 	var a: Dictionary = inspectors[sel_insp]
-	insp_box.add_child(Style.label("Inspector %s" % char(65 + sel_insp), 15, Style.AMBER, true))
+	insp_box.add_child(Style.label("Inspector %s" % char(65 + sel_insp), 15, Style.ACCENT, true))
 	var no := OptionButton.new()
 	for n in NAMES:
 		no.add_item(Style.INSPECTOR_TITLES.get(n, n))

@@ -20,17 +20,23 @@ class InstrIcon extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size).grow(-2)
-		var bg := Style.PANEL_2
+		# programme steps are boxes on the delivery note: the current one is
+		# highlighted in marker yellow, finished ones fade into the paper
+		var bg := Style.PAPER_HI
 		var fg := Style.INK
 		match state:
 			1:
-				bg = Style.AMBER
-				fg = Style.BG
+				bg = Style.TAPE
 			2:
-				bg = Style.PANEL
-				fg = Style.MUTED
-		draw_style_box(Style.block(bg if state != 0 else Style.BUTTON, 7, 4, 0, state == 1), r)
-		r.size.y -= 3
+				bg = Style.PAPER
+				fg = Color(Style.MUTED, 0.6)
+			3:
+				bg = Style.TAPE.lerp(Style.PAPER_HI, 0.6)
+		var box := Style.flat(bg, 3, 2, Color(fg, 0.85) if state != 2 else Color(Style.MUTED, 0.4), 0)
+		box.shadow_color = Color(0, 0, 0, 0.18 if state != 1 else 0.3)
+		box.shadow_size = 1
+		box.shadow_offset = Vector2(1, 2)
+		draw_style_box(box, r)
 		var c := r.get_center()
 		var s := r.size.x * 0.28
 		var w := maxf(2.5, r.size.x * 0.075)
@@ -67,7 +73,7 @@ class InstrIcon extends Control:
 				draw_arc(c + Vector2(-s * 0.35, 0), s * 0.38, 0, TAU, 20, fg, w, true)
 				for i in range(3):
 					var y := (i - 1) * s * 0.45
-					draw_line(c + Vector2(s * 0.15, y * 0.4), c + Vector2(s * 1.05, y), Style.CYAN if state != 1 else fg, w * 0.8, true)
+					draw_line(c + Vector2(s * 0.15, y * 0.4), c + Vector2(s * 1.05, y), Style.CYAN, w * 0.8, true)
 			"C":
 				var p := PackedVector2Array([c + Vector2(-s, s * 0.8), c + Vector2(-s * 0.2, s * 0.8), c + Vector2(-s * 0.2, 0), c + Vector2(s, 0)])
 				draw_polyline(p, fg, w, true)
@@ -225,3 +231,140 @@ class PieceThumb extends Control:
 			"tall":
 				draw_line(c - Vector2(s, 0), c + Vector2(s, 0), ink, 2)
 				draw_line(c - Vector2(s, s * 0.6), c + Vector2(s, s * 0.6), ink, 2)
+
+
+## A free layer over a container's content (containers resize their children,
+## so pinned decorations like clips and stamps go in here instead).
+static func overlay(panel: Container) -> Control:
+	var o := Control.new()
+	o.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(o)
+	return o
+
+
+## A steel bulldog clip holding a sheet: put it in the sheet's overlay and it
+## sits across the top edge, centred. `lift` is the sheet's top padding.
+class Clip extends Control:
+	func _init(lift := 14.0) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_CENTER_TOP)
+		offset_left = -42
+		offset_right = 42
+		offset_top = -lift - 15
+		offset_bottom = -lift + 11
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var sh := Style.flat(Color(0, 0, 0, 0.35), 7, 0, Style.LINE, 0)
+		draw_style_box(sh, Rect2(r.position + Vector2(1, 3), r.size))
+		var body := Style.flat(Color("#aeb4bb"), 7, 0, Style.LINE, 0)
+		body.corner_radius_bottom_left = 3
+		body.corner_radius_bottom_right = 3
+		draw_style_box(body, r)
+		draw_rect(Rect2(4, 3, r.size.x - 8, 5), Color("#dfe3e7"))
+		draw_rect(Rect2(4, r.size.y - 6, r.size.x - 8, 2), Color("#7d848c"))
+		for x in [r.size.x * 0.3, r.size.x * 0.7]:
+			draw_circle(Vector2(x, r.size.y * 0.55), 2.2, Color("#6b727a"))
+
+
+## A rubber stamp: inked text in a double border, turned a little off square.
+class Stamp extends Control:
+	var text := "PASSED"
+	var sub := ""
+	var color := Style.STAMP
+	var angle := -9.0
+	var font_size := 34
+
+	func _init(t := "PASSED", c := Style.STAMP, ang := -9.0, fs := 34, s2 := "") -> void:
+		text = t
+		color = c
+		angle = ang
+		font_size = fs
+		sub = s2
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		Style.fonts()
+		var f: Font = Style.font_display_bold
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + font_size * 0.9
+		var h := font_size * (1.35 if sub == "" else 1.95)
+		custom_minimum_size = Vector2(w, h)
+		size = custom_minimum_size
+		pivot_offset = size * 0.5
+		rotation_degrees = angle
+
+	func _draw() -> void:
+		var f: Font = Style.font_display_bold
+		var ink := Color(color, 0.85)
+		var r := Rect2(Vector2.ZERO, size).grow(-3)
+		draw_rect(r, ink, false, 3.0)
+		draw_rect(r.grow(-5), Color(ink, 0.6), false, 1.5)
+		var y := r.position.y + font_size * 1.02 + (0.0 if sub == "" else 2.0)
+		draw_string(f, Vector2(r.position.x, y), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, font_size, ink)
+		if sub != "":
+			draw_string(Style.font_type, Vector2(r.position.x, y + font_size * 0.6), sub, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(font_size * 0.38), ink)
+		# worn ink: a few paper-coloured flecks so it reads as stamped, not printed
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(text)
+		for i in range(26):
+			var p := Vector2(rng.randf_range(r.position.x, r.end.x), rng.randf_range(r.position.y, r.end.y))
+			draw_circle(p, rng.randf_range(0.8, 2.2), Color(Style.PAPER, 0.55))
+
+
+## Yellow and black hazard tape.
+class HazardTape extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#1d1a17"))
+		var h := size.y
+		var step := h * 2.2
+		var x := -h
+		while x < size.x + h:
+			draw_colored_polygon(PackedVector2Array([Vector2(x, h), Vector2(x + step * 0.5, h),
+				Vector2(x + step * 0.5 + h, 0), Vector2(x + h, 0)]), Style.TAPE)
+			x += step
+		draw_rect(Rect2(0, 0, size.x, 1.5), Color(1, 1, 1, 0.18))
+
+
+## Feint ruled lines and a red margin, drawn behind a sheet's contents.
+class Ruled extends Control:
+	var gap := 28.0
+	var top := 52.0
+	var margin := true
+
+	func _init(g := 28.0, t := 52.0, m := true) -> void:
+		gap = g
+		top = t
+		margin = m
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var y := top
+		while y < size.y - 4:
+			draw_line(Vector2(4, y), Vector2(size.x - 4, y), Color(Style.PAPER_RULE, 0.55), 1.0)
+			y += gap
+		if margin:
+			draw_line(Vector2(-6, 0), Vector2(-6, size.y), Color(Style.STAMP, 0.25), 1.0)
+
+
+## A tickbox drawn in ink, its border in an objective's colour.
+class TickBox extends Control:
+	var on := false
+	var color := Style.INK
+
+	func _init(is_on := false, c := Style.INK, px := 20) -> void:
+		on = is_on
+		color = c
+		custom_minimum_size = Vector2(px, px)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size).grow(-1.5)
+		draw_rect(r, Style.PAPER_HI)
+		draw_rect(r, color, false, 2.5)
+		if on:
+			var s := r.size
+			draw_polyline(PackedVector2Array([r.position + Vector2(s.x * 0.18, s.y * 0.5),
+				r.position + Vector2(s.x * 0.42, s.y * 0.78), r.position + Vector2(s.x * 1.05, s.y * -0.1)]),
+				Style.OK, maxf(2.5, s.x * 0.16), true)

@@ -60,7 +60,10 @@ var back_btn: Button
 var topview_btn: Button
 var showcase_tween: Tween
 var showcase := false     # opening 2.5D look at the cargo before the top view takes over
-var title_box: VBoxContainer
+var title_box: Control
+var consign_label: Label
+var note_title: Label
+var tape: Control
 var top_spacers: Array = []
 var turn_label: Label
 var clock_label: Label
@@ -70,6 +73,9 @@ var bubble_label: Label
 var result_panel: PanelContainer
 var result_title: Label
 var result_body: Label
+var result_head: Label
+var result_stamp: Control
+var result_layer: Control
 var result_buttons: HBoxContainer
 var play_btn: Button
 var speed_btn: Button
@@ -211,16 +217,24 @@ func _build_ui() -> void:
 	goals_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	goals_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_box.add_child(goals_row)
-	back_btn = Style.button("‹ Back", func(): _leave(), "Back to the depot (Esc)")
+	back_btn = Style.button("◀ Depot", func(): _leave(), "Back to the depot (Esc)")
 	top.add_child(back_btn)
+	# the shipment's name on a kraft consignment tag
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", Style.kraft(12))
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tbox := VBoxContainer.new()
 	tbox.add_theme_constant_override("separation", -4)
-	top_sub = Style.label(_subtitle(), 15, Style.AMBER, true, true)
-	top_title = Style.label(L.title, 30, Style.INK, true, true)
+	top_sub = Style.label(_subtitle(), 14, Style.KRAFT_DARK.darkened(0.45), true, true)
+	top_title = Style.label(L.title.to_upper(), 30, Style.INK, true, true)
+	consign_label = Style.label(_consignment(), 12, Style.KRAFT_DARK.darkened(0.5))
+	consign_label.add_theme_font_override("font", Style.font_type)
 	tbox.add_child(top_sub)
 	tbox.add_child(top_title)
-	top.add_child(tbox)
-	title_box = tbox
+	tbox.add_child(consign_label)
+	tag.add_child(tbox)
+	top.add_child(tag)
+	title_box = tag
 	top_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var sp := Control.new()
@@ -248,13 +262,19 @@ func _build_ui() -> void:
 		Style.button("−", func(): rig.zoom_by(1.18), "Zoom out (or pinch)")]
 	for b in zoom_btns:
 		top.add_child(b)
+	for c in top.get_children():
+		if c is Button:
+			(c as Button).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# --- left: inspectors and programmes
 	# one slim brief card: the goals (on small screens) and each inspector's
 	# programme on a single line; everything else lives on the board itself
-	left_panel = _panel(300)
-	left_panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.82), 12, Color(Style.LINE, 0.6), 8))
+	# the delivery note: clipped paper with the goals to tick off and each
+	# inspector's programme typed underneath
+	left_panel = _panel(320)
+	left_panel.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 12))
 	left_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(left_panel)
+	left_panel.add_child(W.Ruled.new(26.0, 44.0, false))
 	left_scroll = ScrollContainer.new()
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_panel.add_child(left_scroll)
@@ -262,6 +282,13 @@ func _build_ui() -> void:
 	brief.add_theme_constant_override("separation", 6)
 	brief.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.add_child(brief)
+	note_title = Style.label("DELIVERY NOTE", 24, Style.INK, true, true)
+	brief.add_child(note_title)
+	var rule := ColorRect.new()
+	rule.color = Style.INK
+	rule.custom_minimum_size.y = 2
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brief.add_child(rule)
 	brief_goals = HBoxContainer.new()
 	brief.add_child(brief_goals)
 	insp_panel = VBoxContainer.new()
@@ -269,6 +296,7 @@ func _build_ui() -> void:
 	insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brief.add_child(insp_panel)
 	_build_programs()
+	W.overlay(left_panel).add_child(W.Clip.new(12 * 0.6))
 	# --- right: the cargo hold
 	# the cargo hold is kept (keyboard and tests use it) but hidden: the dock
 	# beside the lorry is where cargo waits, and its tools float over the piece
@@ -307,7 +335,7 @@ func _build_ui() -> void:
 	info_label.scroll_active = false
 	info_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	info_label.add_theme_constant_override("outline_size", 6)
-	info_label.add_theme_color_override("default_color", Style.INK)
+	info_label.add_theme_color_override("default_color", Style.LIGHT)
 	_build_hold()
 	# --- bottom: action bars
 	var bottom := VBoxContainer.new()
@@ -316,10 +344,10 @@ func _build_ui() -> void:
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	bottom.add_theme_constant_override("separation", 6)
 	add_child(bottom)
-	message_label = Style.label("", 17, Style.INK)
+	message_label = Style.label("", 17, Style.INK, true)
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	message_label.add_theme_constant_override("outline_size", 6)
+	message_label.add_theme_stylebox_override("normal", Style.paper(Style.PAPER_HI, 10))
+	message_label.visible = false
 	bottom.add_child(message_label)
 	bottom.add_child(info_label)
 	bar_panel = _panel()
@@ -334,8 +362,7 @@ func _build_ui() -> void:
 	edit_bar.add_theme_constant_override("v_separation", 6)
 	bars.add_child(edit_bar)
 	run_btn = Style.button("  Begin inspection  ▶", func(): start_inspection(), "Run the inspection (Space)")
-	Style.chunky(run_btn, Style.AMBER, Style.BG, 12, 6, 18)
-	run_btn.add_theme_font_size_override("font_size", 22)
+	Style.stamp_button(run_btn, 24)
 	edit_bar.add_child(undo_btn)
 	edit_bar.add_child(clear_btn)
 	edit_bar.add_child(run_btn)
@@ -352,10 +379,13 @@ func _build_ui() -> void:
 	speed_btn = Style.button("1×", func(): cycle_speed(), "Playback speed (S)", 60)
 	play_bar.add_child(speed_btn)
 	turn_label = Style.label("Turn 0", 20, Style.INK, true, true)
+	turn_label.add_theme_stylebox_override("normal", Style.paper(Style.PAPER_HI, 8))
 	turn_label.custom_minimum_size.x = 110
 	turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	play_bar.add_child(turn_label)
-	clock_label = Style.label("", 16, Style.MUTED)
+	clock_label = Style.label("", 16, Style.LIGHT)
+	clock_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	clock_label.add_theme_constant_override("outline_size", 5)
 	play_bar.add_child(clock_label)
 	back_edit_btn = Style.button("Back to loading", func(): _enter_edit(), "Return to editing (Esc)")
 	play_bar.add_child(back_edit_btn)
@@ -366,8 +396,8 @@ func _build_ui() -> void:
 	bubble.offset_left = 16
 	bubble.offset_bottom = -110
 	bubble.offset_top = -200
-	bubble.add_theme_stylebox_override("panel", Style.slab(Color("#f4efe2"), 16, Color("#c9bfa6"), 16))
-	bubble_label = Style.label("", 17, Style.BG)
+	bubble.add_theme_stylebox_override("panel", Style.paper(Style.PAPER_HI, 16))
+	bubble_label = Style.label("", 17, Style.INK)
 	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble_label.custom_minimum_size.x = 340
 	bubble.add_child(bubble_label)
@@ -381,23 +411,27 @@ func _build_ui() -> void:
 	result_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var rvb := VBoxContainer.new()
 	rvb.add_theme_constant_override("separation", 12)
+	result_panel.add_child(W.Ruled.new(28.0, 70.0, false))
 	result_panel.add_child(rvb)
+	result_head = Style.label("", 13, Style.MUTED)
+	result_head.add_theme_font_override("font", Style.font_type)
+	rvb.add_child(result_head)
 	result_title = Style.label("", 40, Style.INK, true, true)
-	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rvb.add_child(result_title)
 	result_body = Style.label("", 18, Style.INK)
 	result_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result_body.custom_minimum_size = Vector2(480, 0)
-	result_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rvb.add_child(result_body)
 	result_buttons = HBoxContainer.new()
-	result_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	result_buttons.alignment = BoxContainer.ALIGNMENT_BEGIN
 	result_buttons.add_theme_constant_override("separation", 10)
 	rvb.add_child(result_buttons)
 	result_panel.visible = false
 	add_child(result_panel)
+	result_layer = W.overlay(result_panel)
+	result_layer.add_child(W.Clip.new(26 * 0.6))
 	piece_bar = PanelContainer.new()
-	piece_bar.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.97), 14, Style.AMBER, 8))
+	piece_bar.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 8, Style.KRAFT_DARK))
 	var pb := HBoxContainer.new()
 	pb.add_theme_constant_override("separation", 6)
 	piece_bar.add_child(pb)
@@ -405,12 +439,19 @@ func _build_ui() -> void:
 	bar_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pb.add_child(bar_name)
 	var rot_b := Style.button("⟳ Rotate", func(): _bar_rotate(), "Turn this piece (R)")
-	Style.chunky(rot_b, Style.AMBER, Style.BG)
+	Style.chunky(rot_b, Style.KRAFT, Style.INK, 4, 4)
 	pb.add_child(rot_b)
 	putback_btn = Style.button("✕ Put back", func(): _bar_putback(), "Send this piece back to the dock (Delete)")
 	pb.add_child(putback_btn)
 	piece_bar.visible = false
 	add_child(piece_bar)
+	# hazard tape along the foot of the screen, under the action bar
+	tape = W.HazardTape.new()
+	tape.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	tape.offset_top = -12
+	tape.offset_bottom = 0
+	add_child(tape)
+	move_child(tape, 0)
 	_refresh_goals(null)
 	if not get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.connect(_layout)
@@ -443,28 +484,31 @@ func _do_layout() -> void:
 	top_box.offset_left = m
 	top_box.offset_right = -m
 	top_box.offset_top = 8 if compact else 12
-	top_title.add_theme_font_size_override("font_size", 22 if compact else 30)
-	back_btn.text = "‹" if portrait else "‹ Back"
+	top_title.add_theme_font_size_override("font_size", 20 if compact else 30)
+	back_btn.text = "◀" if portrait else "◀ Depot"
 	back_btn.custom_minimum_size.x = 48 if portrait else 0
 	_label_view()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+	# the tag hugs its text; only portrait lets it take the spare width (and trim)
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_FILL
 	title_box.size_flags_stretch_ratio = 6.0
 	# titles trim with an ellipsis, so they need a width of their own on wide screens
-	title_box.custom_minimum_size.x = 0.0 if compact else 340.0
+	var tw := Style.font_display_bold.get_string_size(top_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20 if compact else 30).x
+	tw = maxf(tw, Style.font_display_bold.get_string_size(top_sub.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+	title_box.custom_minimum_size.x = 0.0 if portrait else minf(tw + 30.0, vp.x * (0.34 if compact else 0.4))
 	top_bar.add_theme_constant_override("separation", 6 if portrait else 12)
 	for sp in top_spacers:
-		sp.visible = not compact
+		sp.visible = not portrait
 	for b in zoom_btns:
 		b.visible = not compact
 	# goals share the top row on wide screens, get their own row otherwise
-	var want_parent: Control = brief_goals if compact else top_bar
-	if goals_box.get_parent() != want_parent:
+	# goals are ticked off on the delivery note, whatever the screen size
+	if goals_box.get_parent() != brief_goals:
 		goals_box.get_parent().remove_child(goals_box)
-		want_parent.add_child(goals_box)
-		if want_parent == top_bar:
-			top_bar.move_child(goals_box, 3)
+		brief_goals.add_child(goals_box)
 	goals_row.visible = false
-	brief_goals.visible = compact
+	brief_goals.visible = true
+	consign_label.visible = not compact
+	note_title.add_theme_font_size_override("font_size", 18 if portrait else 24)
 	hint_btn.text = "?" if portrait else "Hint"
 	for b in [back_btn, hint_btn, topview_btn, view_btn]:
 		b.custom_minimum_size = Vector2(44, 44) if portrait else Vector2(b.custom_minimum_size.x, 0)
@@ -493,9 +537,9 @@ func _do_layout() -> void:
 	bottom_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom_box.offset_left = -bmin.x * 0.5
 	bottom_box.offset_right = bmin.x * 0.5
-	bottom_box.offset_bottom = -m
-	bottom_box.offset_top = -m - bmin.y
-	var bottom_h := bottom_box.get_combined_minimum_size().y + m
+	bottom_box.offset_bottom = -m - 12
+	bottom_box.offset_top = -m - 12 - bmin.y
+	var bottom_h := bottom_box.get_combined_minimum_size().y + m + 12
 	var card := 76 if portrait else (72 if compact else 84)
 	var card_step := card + 8
 	var free := Rect2()
@@ -513,7 +557,7 @@ func _do_layout() -> void:
 		left_scroll.custom_minimum_size = Vector2(minf(content.x, avail_w), prog_h)
 		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		left_panel.custom_minimum_size.x = 0
-		left_panel.position = Vector2(m, top_h)
+		left_panel.position = Vector2(m, top_h + 10)
 		left_panel.size = Vector2.ZERO
 		right_panel.custom_minimum_size.x = 0
 		right_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -530,10 +574,10 @@ func _do_layout() -> void:
 		var panel_h := 0.0  # the hold is hidden: cargo waits on the dock
 		right_panel.offset_bottom = -bottom_h
 		right_panel.offset_top = -bottom_h - panel_h
-		free = Rect2(0, top_h + prog_h + 16, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 16))
+		free = Rect2(0, top_h + prog_h + 30, vp.x, vp.y - bottom_h - panel_h - (top_h + prog_h + 30))
 		bubble_bottom = -bottom_h - panel_h - 8
 	else:
-		var lw := 300.0
+		var lw := 320.0
 		for pf in program_flows:
 			(pf[1] as HFlowContainer).custom_minimum_size.x = 0
 		var avail0 := vp.y - top_h - bottom_h - 8
@@ -544,7 +588,7 @@ func _do_layout() -> void:
 		var rw := maxf(fit[1] * (fit[0] + 8) + 44.0, 3 * 52 + 44.0)
 		left_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		left_panel.custom_minimum_size.x = lw
-		left_panel.position = Vector2(m, top_h)
+		left_panel.position = Vector2(m, top_h + 10)
 		var avail := vp.y - top_h - bottom_h - 8
 		var prog_h := minf((insp_panel.get_parent() as Control).get_combined_minimum_size().y, avail - 24)
 		left_scroll.custom_minimum_size = Vector2(lw - 24, prog_h)
@@ -581,6 +625,9 @@ func _do_layout() -> void:
 
 
 func _fit_goals() -> void:
+	if not portrait:
+		goals_box.custom_minimum_size.x = 0
+		return
 	var w := _one_line(goals_box, 8)
 	if compact:
 		w = minf(w, get_viewport_rect().size.x - 44)
@@ -641,6 +688,12 @@ func _fit_size(aspect: float) -> float:
 	return maxf(need_h, need_w / maxf(aspect, 0.3))
 
 
+func _consignment() -> String:
+	if playtest:
+		return "CONSIGNMENT No. TEST / WORKSHOP"
+	return "CONSIGNMENT No. %02d-%02d / DEPOT 7" % [int(L.chapter), int(level_data.get("index_in_chapter", 1))]
+
+
 func _subtitle() -> String:
 	if playtest:
 		return "WORKSHOP PLAYTEST"
@@ -655,7 +708,7 @@ func _build_programs(shift := 0) -> void:
 	program_flows.clear()
 	var crew: Array = L.shifts[shift]
 	if L.shifts.size() > 1:
-		insp_panel.add_child(Style.label("SHIFT %d OF %d" % [shift + 1, L.shifts.size()], 13, Style.AMBER, true))
+		insp_panel.add_child(Style.label("SHIFT %d OF %d" % [shift + 1, L.shifts.size()], 13, Style.ACCENT, true))
 	for k in range(crew.size()):
 		var d: Dictionary = crew[k]
 		# one line per inspector: colour tab, name, then the programme
@@ -674,10 +727,11 @@ func _build_programs(shift := 0) -> void:
 		var head := VBoxContainer.new()
 		head.add_theme_constant_override("separation", -2)
 		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		var name_lbl := Style.label(who, 16, Style.INK, true, true)
+		var name_lbl := Style.label(who.to_upper(), 12 if compact else 13, Style.INK)
+		name_lbl.add_theme_font_override("font", Style.font_type)
 		head.add_child(name_lbl)
 		if int(d.period) != 1:
-			head.add_child(Style.label("every %d turns" % int(d.period), 12, Style.AMBER))
+			head.add_child(Style.label("every %d turns" % int(d.period), 12, Style.ACCENT))
 		head.tooltip_text = note
 		head.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(head)
@@ -844,31 +898,23 @@ func _refresh_goals(snap) -> void:
 	chips.append([("Out by turn %d" if compact else "Everyone out by turn %d") % L.turns, false, "All inspectors must leave through an EXIT door."])
 	if rain_clock:
 		chips.append(["", rain_done, "It's chucking it down. Load fast and pass first time: the clock runs while you load, and each inspection counts."])
+	# each goal is a line on the delivery note with a tickbox; objective lines
+	# outline their box in the colour of the tags on their cargo
 	for ch in chips:
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Style.block(Style.GREEN.darkened(0.45) if ch[1] else Style.PANEL_2, 12, 2 if compact else 3, 6 if compact else 10))
-		p.tooltip_text = ch[2]
-		p.mouse_filter = Control.MOUSE_FILTER_PASS
-		var lab := Style.label(("✓ " if ch[1] else "") + ch[0], 13 if compact else 16, Style.INK, true)
-		if ch.size() > 3:
-			# objective chips carry the colour of the tags on their cargo
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6 if compact else 8)
-			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var dot := ColorRect.new()
-			dot.color = ch[3]
-			dot.custom_minimum_size = Vector2(6 if compact else 8, 0)
-			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(dot)
-			row.add_child(lab)
-			p.add_child(row)
-		else:
-			p.add_child(lab)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8 if compact else 10)
+		row.tooltip_text = ch[2]
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.custom_minimum_size.x = 0.0 if portrait else 276.0
+		var box_col: Color = ch[3] if ch.size() > 3 else Style.INK
+		row.add_child(W.TickBox.new(ch[1], box_col, 16 if compact else 20))
+		var lab := Style.label(ch[0], 15 if compact else 20, Style.OK if ch[1] else Style.INK, false, true)
+		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(lab)
 		if ch[0] == "":
-			p.add_theme_stylebox_override("panel", Style.block(Color("#2b5f8a") if not ch[1] else Style.GREEN.darkened(0.45), 12, 2 if compact else 3, 6 if compact else 10))
 			rain_label = lab
 			_update_clock()
-		goals_box.add_child(p)
+		goals_box.add_child(row)
 	_fit_goals()
 
 
@@ -900,6 +946,7 @@ func _say(text: String, secs := 6.0) -> void:
 
 func _msg(text: String, color := Style.INK) -> void:
 	message_label.text = text
+	message_label.visible = text != ""
 	message_label.add_theme_color_override("font_color", color)
 
 
@@ -1186,7 +1233,7 @@ func _update_ghost() -> void:
 	board.show_ghost(mov[selected], p, why == "")
 	board.show_hover(Vector2i(-1, -1))
 	if why != "":
-		_msg(why, Style.RED.lightened(0.2))
+		_msg(why, Style.RED)
 	else:
 		_msg("")
 
@@ -1313,7 +1360,7 @@ func rotate_placed(k: int) -> bool:
 	selected = -1
 	if found == null:
 		hand_rot[k] = keep_hand
-		_msg("No room to turn it here. Drag it somewhere roomier.", Style.RED.lightened(0.2))
+		_msg("No room to turn it here. Drag it somewhere roomier.", Style.RED)
 		main.sfx("bump", 1.4, -8)
 		return false
 	_push_undo()
@@ -1352,7 +1399,10 @@ func _refresh_tools() -> void:
 	if not loose:
 		clear_armed = false
 	clear_btn.text = "Really?" if clear_armed else "Clear"
-	Style.chunky(clear_btn, Style.RED.darkened(0.15) if clear_armed else Style.PANEL_2.lightened(0.04))
+	if clear_armed:
+		Style.chunky(clear_btn, Style.RED, Color("#fff3e4"), 4, 4)
+	else:
+		Style.chunky(clear_btn, Style.PAPER_HI, Style.INK, 4, 4)
 
 
 func try_place(cell: Vector2i) -> bool:
@@ -1361,7 +1411,7 @@ func try_place(cell: Vector2i) -> bool:
 	var p := _place_for(selected, cell)
 	var why := can_place(selected, p)
 	if why != "":
-		_msg(why, Style.RED.lightened(0.2))
+		_msg(why, Style.RED)
 		main.sfx("bump", 1.4, -8)
 		return false
 	_push_undo()
@@ -1439,7 +1489,7 @@ func start_inspection() -> void:
 	board.finish_drive()
 	for p in place:
 		if p == null:
-			_msg("Load every piece of cargo before the inspection.", Style.AMBER)
+			_msg("Load every piece of cargo before the inspection.", Style.ACCENT)
 			return
 	var why := Simulator.validate(L, place)
 	if why != "":
@@ -1737,7 +1787,7 @@ func _finish() -> void:
 		main.sfx("fail")
 		failed_runs += 1
 		if failed_runs >= 4 and hint_btn:
-			Style.chunky(hint_btn, Style.CYAN.darkened(0.25))
+			Style.chunky(hint_btn, Style.TAPE, Style.INK, 4, 4)
 		var ft := int(sim_result.fail_turn)
 		_show_result("INSPECTION FAILED", str(sim_result.fail) + "\n\n" + Flavour.fail_quip(L, str(sim_result.fail)),
 			[["Show turn %d" % ft, func(): seek(maxi(0, ft - 1)); result_panel.visible = false],
@@ -1760,14 +1810,31 @@ func _drive_off() -> void:
 
 
 func _show_result(title: String, body: String, buttons: Array, color: Color) -> void:
+	# an inspection report on the clipboard, rubber-stamped with the verdict
+	result_head.text = ("INSPECTION REPORT · " if color != Style.CYAN else "DEPOT NOTES · ") + _consignment().replace("CONSIGNMENT ", "")
 	result_title.text = title
-	result_title.add_theme_color_override("font_color", color)
+	result_title.add_theme_color_override("font_color", Style.INK)
 	result_body.text = body
 	for c in result_buttons.get_children():
 		c.queue_free()
-	for b in buttons:
-		result_buttons.add_child(Style.button(b[0], b[1]))
-	result_panel.add_theme_stylebox_override("panel", Style.slab(Color(Style.PANEL, 0.98), 18, color, 24))
+	for i in range(buttons.size()):
+		var b: Array = buttons[i]
+		var btn := Style.button(b[0], b[1])
+		if i == buttons.size() - 1 and color != Style.CYAN:
+			Style.stamp_button(btn, 20)
+		result_buttons.add_child(btn)
+	result_panel.add_theme_stylebox_override("panel", Style.paper(Style.PAPER, 26))
+	if result_stamp:
+		result_stamp.queue_free()
+		result_stamp = null
+	if color == Style.GREEN or color == Style.RED:
+		result_stamp = W.Stamp.new("PASSED" if color == Style.GREEN else "FAILED", Style.OK if color == Style.GREEN else Style.STAMP, -11.0, 44, "DEPOT 7")
+		result_layer.add_child(result_stamp)
+		result_stamp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		result_stamp.offset_left = -result_stamp.size.x + 6
+		result_stamp.offset_right = 6
+		result_stamp.offset_top = 0
+		result_stamp.offset_bottom = result_stamp.size.y
 	result_panel.visible = true
 
 

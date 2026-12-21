@@ -155,7 +155,10 @@ func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
 			L.pieces[i].label = board.objects[i].name
 		elif board.special_names.has(i):
 			L.pieces[i].label = board.special_names[i]
-	rig.yaw_index = 0
+	# on a phone held upright the lorry runs up the screen, cab at the top,
+	# so its length gets the tall side and the dock sits alongside
+	var vpp := get_viewport_rect().size
+	rig.yaw_index = PORTRAIT_YAW if vpp.x < vpp.y * 1.05 else 0
 	rig.top_down = false
 	var vs: Vector2i = board.view_size()
 	rig.frame(board.view_center(), vs.x, vs.y, get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
@@ -1112,6 +1115,7 @@ func _label_view() -> void:
 ## stopping or turning back, tilts up into the top view to solve.
 const SHOWCASE_SECS := 4.8
 const SHOWCASE_YAW0 := 80.0     # degrees; the iso view is 45, the top view 0
+const PORTRAIT_YAW := 1         # quarter turns of the view in portrait
 
 func _start_showcase() -> void:
 	rig.top_down = false
@@ -1141,7 +1145,7 @@ func _showcase_at(t: float) -> void:
 	var turn := 0.5 - 0.5 * cos(PI * t)
 	var u := clampf((t - 0.38) / 0.62, 0.0, 1.0)
 	var tilt := u * u * (3.0 - 2.0 * u)
-	rig.steer_yaw = deg_to_rad(lerpf(SHOWCASE_YAW0, 0.0, turn))
+	rig.steer_yaw = deg_to_rad(lerpf(SHOWCASE_YAW0, 0.0, turn) + 90.0 * rig.yaw_index)
 	rig.steer_pitch = deg_to_rad(lerpf(rig.ISO_PITCH, rig.TOP_PITCH, tilt))
 	# lower the near walls once the view is mostly overhead
 	if tilt > 0.5 and not rig.top_down:
@@ -2054,13 +2058,14 @@ func _on_button(e: InputEventMouseButton) -> void:
 	if e.pressed:
 		press_pos = e.position
 		press_cell = c
-		# cargo waiting on the dock: pick it up (and drag it in) straight from there
-		if c.x < 0:
-			var di: int = board.pick_dock(rig.cam, e.position)
-			if di >= 0 and mov.find(di) >= 0:
-				_on_card_down(mov.find(di))
-				press_pos = e.position
-				return
+		# cargo waiting on the dock: pick it up (and drag it in) straight from there.
+		# The dock gets first claim: it is nearer the camera than the trailer floor
+		# that a press on it can also line up with.
+		var di: int = board.pick_dock(rig.cam, e.position)
+		if di >= 0 and mov.find(di) >= 0:
+			_on_card_down(mov.find(di))
+			press_pos = e.position
+			return
 		if selected >= 0:
 			if c.x >= 0:
 				try_place(c)

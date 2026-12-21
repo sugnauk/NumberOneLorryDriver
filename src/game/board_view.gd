@@ -44,6 +44,10 @@ var _time := 0.0
 # the dock: unplaced cargo waits on pallets beside the trailer and arcs in when loaded
 const DOCK_Y := -1.24
 var dock_enabled := false
+## Cargo waiting on the dock is shown at this size, so the lorry can have
+## more of the screen; it is full size once it goes into the trailer.
+const DOCK_S := 0.7
+const LANE_PAD := 0.3            # road either side of the lorry: it fills its lane
 var dock_slots := {}             # piece index -> Transform3D on its pallet
 var dock_rects := {}             # piece index -> Rect2 (x, z) around its pallet
 var dock_cells := {}             # piece index -> [Vector2] cell centres of its pallet
@@ -248,21 +252,40 @@ func view_center() -> Vector3:
 	return c
 
 
+## The trailer's outer wall faces across the road (the level map's border
+## rows are walls, not floor), and the front of the cab.
+func trailer_z0() -> float:
+	return inner_box().position.y - 0.58
+
+
+func trailer_z1() -> float:
+	return inner_box().end.y - 1 + 0.58
+
+
+func cab_x0() -> float:
+	return inner_box().position.x - 4.2
+
+
+## First dock row (cell centres), just over the near kerb.
+func _dock_z0() -> float:
+	return trailer_z1() + LANE_PAD + 0.3 + 0.2 + 0.5 * DOCK_S
+
+
 ## What the camera should keep in shot: the cab, the trailer and the cargo dock.
 func fit_box() -> AABB:
-	var x0 := minf(-4.2, dock_x0 - 0.7)
+	var x0 := minf(cab_x0(), dock_x0 - 0.7)
 	var x1 := maxf(float(L.w), dock_wide) - 0.2
-	var z0 := -0.95                             # just the trailer's far wall: no spare road
-	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
+	var z0 := trailer_z0() - 0.1
+	var z1 := (dock_end + 0.1) if dock_end > 0.0 else trailer_z1() + 0.1
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
 
 
 ## Just the lorry, cab and trailer: what the inspection camera closes in on.
 func truck_box() -> AABB:
-	var x0 := -4.2
+	var x0 := cab_x0()
 	var x1 := float(L.w) - 0.2
-	var z0 := -0.9
-	var z1 := float(L.h) - 0.1
+	var z0 := trailer_z0() - 0.1
+	var z1 := trailer_z1() + 0.1
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 1.8, z1 - z0))
 
 
@@ -408,8 +431,8 @@ func _build_depot() -> void:
 	var wet := raining()
 	var y0 := -1.36
 	var mid_z := float(L.h) * 0.5 - 0.5
-	var lane0 := -1.75                         # far kerb face
-	var lane1 := float(L.h) + 0.75              # near kerb face (lane centred on the lorry)
+	var lane0 := trailer_z0() - LANE_PAD        # far kerb face: the lorry fills its lane
+	var lane1 := trailer_z1() + LANE_PAD        # near kerb face
 	var near_end := maxf(dock_end, float(L.h) + 3.0) + 4.5
 	var asphalt := Color("#2a2928") if not night else Color("#161617")
 	var road_col := Color("#1f1f20") if not night else Color("#121213")
@@ -1129,7 +1152,7 @@ func _build_pieces() -> void:
 func _dock_layout(xs: float, maxw: float) -> Dictionary:
 	# Pieces interlock like a game of Tetris, half a cell apart, so the dock
 	# takes as little room as it can and the camera can sit closer.
-	var z0 := float(L.h) + 1.5
+	var z0 := _dock_z0()
 	var gw := int(round((maxw - xs) * 2.0))        # half-cell grid width
 	var gh := 160
 	var grid := PackedByteArray()
@@ -1181,31 +1204,38 @@ func _dock_layout(xs: float, maxw: float) -> Dictionary:
 					var gz: int = at.y + bl.y + dz
 					if gx >= 0 and gx < gw and gz >= 0 and gz < gh:
 						grid[gz * gw + gx] = 1
-		var x := xs + at.x * 0.5
-		var z := z0 + at.y * 0.5
+		# laid out at full size from the dock's top-left edge, then shrunk to DOCK_S
+		var ox := xs - 0.5
+		var oz := z0 - 0.5
+		var x := ox + (at.x * 0.5 + 0.5) * DOCK_S
+		var z := oz + (at.y * 0.5 + 0.5) * DOCK_S
 		out[i] = [x, z, mn, bw, bd]
-		right = maxf(right, x + bw)
-		end = maxf(end, z + bd)
+		right = maxf(right, x + (bw - 0.5) * DOCK_S + 0.5)
+		end = maxf(end, z + (bd - 0.5) * DOCK_S + 0.5)
 	return {"slots": out, "right": right, "end": end - 0.5 + 0.3}
 
 
 func _best_dock_layout() -> Dictionary:
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
 	var ra := vp.x / maxf(vp.y, 1.0)
-	if vp.x < vp.y * 1.05:
-		ra = vp.x / maxf(vp.y * 0.66, 1.0)   # portrait: the note and the action bar take a third
+	# portrait: the note and the action bar take a third, and the view is
+	# turned a quarter so the lorry runs up the screen (x is screen height)
+	var upright := vp.x < vp.y * 1.05
+	if upright:
+		ra = vp.x / maxf(vp.y * 0.68, 1.0)
 	var best := {}
 	var best_need := INF
-	for xs in [0.0, -3.4]:
+	var ib := inner_box()
+	for xs in [float(ib.position.x) - 0.5, cab_x0() + 0.6]:
 		for w in range(4, 34):
 			var lay := _dock_layout(xs, xs + w)
 			if lay.is_empty():
 				continue
-			var x0 := minf(-4.2, xs - 0.7)
+			var x0 := minf(cab_x0(), xs - 0.7)
 			var x1: float = maxf(float(L.w), lay.right) - 0.2
 			var bw: float = x1 - x0
-			var bd: float = lay.end + 0.1 + 0.95
-			var need: float = maxf(bd, bw / maxf(ra, 0.2))
+			var bd: float = lay.end + 0.1 - trailer_z0() + 0.1
+			var need: float = maxf(bw, bd / maxf(ra, 0.2)) if upright else maxf(bd, bw / maxf(ra, 0.2))
 			if need < best_need - 0.05:
 				best_need = need
 				best = lay
@@ -1214,7 +1244,7 @@ func _best_dock_layout() -> Dictionary:
 
 
 func _build_dock() -> void:
-	var z0 := float(L.h) + 1.5
+	var z0 := _dock_z0()
 	var wood := _mat(Color("#9b7449"))
 	var slat := _mat(Color("#7a5634"))
 	var lay := _best_dock_layout()
@@ -1229,42 +1259,43 @@ func _build_dock() -> void:
 		var mn: Vector2i = sl[2]
 		var bw: int = sl[3]
 		var bd: int = sl[4]
-		dock_slots[i] = Transform3D(Basis(), Vector3(x - mn.x, DOCK_Y, zz - mn.y))
-		dock_rects[i] = Rect2(x - 0.5, zz - 0.5, bw, bd)
+		dock_slots[i] = Transform3D(Basis().scaled(Vector3.ONE * DOCK_S), Vector3(x - mn.x * DOCK_S, DOCK_Y, zz - mn.y * DOCK_S))
+		dock_rects[i] = Rect2(x - 0.5 * DOCK_S, zz - 0.5 * DOCK_S, bw * DOCK_S, bd * DOCK_S)
 		# a pallet cut to the piece's own footprint: a deck square and runner
 		# blocks under every cell it covers
 		var cells := []
 		for c in L.shapes[i][0]:
-			cells.append(Vector2(x + c.x - mn.x, zz + c.y - mn.y))
+			cells.append(Vector2(x + (c.x - mn.x) * DOCK_S, zz + (c.y - mn.y) * DOCK_S))
 		dock_cells[i] = cells
 		dock_cells0[i] = cells.duplicate()
 		var pal := Node3D.new()
 		dock_pallets[i] = pal
 		pal.position.y = -1.36
 		var deck_m := BoxMesh.new()
-		deck_m.size = Vector3(1.0, 0.04, 1.0)
+		var ds := DOCK_S
+		deck_m.size = Vector3(1.0 * ds, 0.04, 1.0 * ds)
 		var block_m := BoxMesh.new()
-		block_m.size = Vector3(0.16, 0.08, 0.16)
+		block_m.size = Vector3(0.16 * ds, 0.08 * ds, 0.16 * ds)
 		for cv in cells:
 			var deck := MeshInstance3D.new()
 			deck.mesh = deck_m
 			deck.material_override = wood
-			deck.position = Vector3(cv.x, 0.10, cv.y)
+			deck.position = Vector3(cv.x, 0.04 + 0.06 * ds, cv.y)
 			pal.add_child(deck)
 			for k in range(3):                       # three boards' worth of seams
 				var seam := MeshInstance3D.new()
 				var sm := BoxMesh.new()
-				sm.size = Vector3(1.0, 0.002, 0.02)
+				sm.size = Vector3(1.0 * ds, 0.002, 0.02)
 				seam.mesh = sm
 				seam.material_override = slat
-				seam.position = Vector3(cv.x, 0.121, cv.y - 0.33 + k * 0.33 + 0.165)
+				seam.position = Vector3(cv.x, 0.061 + 0.06 * ds, cv.y + (-0.33 + k * 0.33 + 0.165) * ds)
 				pal.add_child(seam)
 			for bx in [-0.38, 0.38]:
 				for bz in [-0.38, 0.38]:
 					var blk := MeshInstance3D.new()
 					blk.mesh = block_m
 					blk.material_override = slat
-					blk.position = Vector3(cv.x + bx, 0.04, cv.y + bz)
+					blk.position = Vector3(cv.x + bx * ds, 0.04 * ds, cv.y + bz * ds)
 					pal.add_child(blk)
 		MeshMerge.merge(pal)
 		static_root.add_child(pal)
@@ -1323,7 +1354,7 @@ func pick_dock(camera: Camera3D, screen: Vector2) -> int:
 	var dir := camera.project_ray_normal(screen)
 	if absf(dir.y) < 1e-4:
 		return -1
-	for y in [DOCK_Y + 0.6, DOCK_Y + 0.25, DOCK_Y]:
+	for y in [DOCK_Y + 0.6 * DOCK_S, DOCK_Y + 0.25 * DOCK_S, DOCK_Y]:
 		var t: float = (y - from.y) / dir.y
 		if t < 0:
 			continue
@@ -1332,7 +1363,7 @@ func pick_dock(camera: Camera3D, screen: Vector2) -> int:
 			if not (_docked.get(i, false) and piece_nodes[i].visible):
 				continue
 			for cv in dock_cells[i]:
-				if absf(hit.x - cv.x) < 0.6 and absf(hit.z - cv.y) < 0.6:
+				if absf(hit.x - cv.x) < 0.5 * DOCK_S + 0.1 and absf(hit.z - cv.y) < 0.5 * DOCK_S + 0.1:
 					return i
 	return -1
 

@@ -82,7 +82,7 @@ func fit_size(yaw: float, pitch: float) -> float:
 	var ext := Vector2(maxf(absf(lo.x), absf(hi.x)), maxf(absf(lo.y), absf(hi.y))) * 2.0
 	var vp := cam.get_viewport().get_visible_rect().size if cam and cam.is_inside_tree() else Vector2(16, 9)
 	var ra := (vp.x * view_rect.size.x) / maxf(1.0, vp.y * view_rect.size.y)
-	return maxf(ext.y, ext.x / maxf(ra, 0.2)) * 1.06 + 0.4
+	return maxf(ext.y, ext.x / maxf(ra, 0.2)) * 1.02 + 0.15
 
 
 func frame(center: Vector3, w: int, h: int, viewport_aspect: float) -> void:

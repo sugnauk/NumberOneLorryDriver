@@ -176,6 +176,7 @@ func build(level) -> void:
 	piece_nodes.clear()
 	dock_slots.clear()
 	dock_rects.clear()
+	dock_pallets.clear()
 	dock_cells.clear()
 	_docked.clear()
 	_targets.clear()
@@ -215,6 +216,8 @@ func build(level) -> void:
 	if dock_enabled:
 		_build_dock()
 	_build_depot()
+	# the yard never moves: bake it into a few big meshes (the pallets turn, so they stay)
+	MeshMerge.merge(depot_root, dock_pallets.values())
 	static_root = trailer_static
 	_build_pieces()
 	_build_inspectors()
@@ -249,7 +252,7 @@ func view_center() -> Vector3:
 func fit_box() -> AABB:
 	var x0 := minf(-4.2, dock_x0 - 0.7)
 	var x1 := maxf(float(L.w), dock_wide) - 0.2
-	var z0 := -1.6
+	var z0 := -0.95                             # just the trailer's far wall: no spare road
 	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
 
@@ -332,7 +335,17 @@ func _build_trailer() -> void:
 	_tint(cab, paint, "cab_red")
 	_tint(cab, paint.darkened(0.25), "cab_red_dark")
 	static_root.add_child(cab)
-	# walls / rails around the interior
+	MeshMerge.merge(cab)
+	MeshMerge.merge(wheels)
+	# walls / rails around the interior, one node per side so the camera
+	# side can be lowered and each side bakes into a few meshes
+	var sides: Array[Node3D] = []
+	for k in range(4):
+		var side := Node3D.new()
+		side.name = "walls_%d" % k
+		static_root.add_child(side)
+		sides.append(side)
+		wall_nodes.append({"node": side, "side": k})
 	for y in range(-1, L.h + 1):
 		for x in range(-1, L.w + 1):
 			var c := Vector2i(x, y)
@@ -372,9 +385,11 @@ func _build_trailer() -> void:
 				var mid_pos := (Vector3(c.x, 0, c.y) + Vector3(n.x, 0, n.y)) * 0.5
 				seg.position = mid_pos
 				seg.rotation.y = 0.0 if d % 2 == 1 else PI / 2
-				static_root.add_child(seg)
-				wall_nodes.append({"node": seg, "side": (d + 2) % 4})
+				sides[(d + 2) % 4].add_child(seg)
 	# floor-level ground and doors handled in tiles
+	for side in sides:
+		MeshMerge.merge(side)
+	MeshMerge.merge(static_root, sides)
 
 
 ## Each shipment's lorry comes in its own colour.
@@ -1100,6 +1115,8 @@ func _floor(p: Vector3) -> void:
 func _build_pieces() -> void:
 	for i in range(L.pieces.size()):
 		var n := _make_piece(i)
+		var body: Node3D = n.get_node("body")
+		MeshMerge.merge(body, [body.get_node_or_null("holo")])
 		cargo_root.add_child(n)
 		piece_nodes.append(n)
 		n.visible = false
@@ -1110,15 +1127,24 @@ func _build_pieces() -> void:
 ## as possible (wide screens get long shallow rows, phones stay as narrow
 ## as the lorry). Everything stays at the same scale.
 func _dock_layout(xs: float, maxw: float) -> Dictionary:
+	# Pieces interlock like a game of Tetris, half a cell apart, so the dock
+	# takes as little room as it can and the camera can sit closer.
 	var z0 := float(L.h) + 1.5
-	var x := xs
-	var z := z0
-	var row_d := 0
-	var right := xs
-	var out := {}
+	var gw := int(round((maxw - xs) * 2.0))        # half-cell grid width
+	var gh := 160
+	var grid := PackedByteArray()
+	grid.resize(gw * gh)
+	var order := []
 	for i in range(L.pieces.size()):
-		if L.pieces[i].fixed:
-			continue
+		if not L.pieces[i].fixed:
+			order.append(i)
+	# biggest first packs tightest
+	order.sort_custom(func(p, q): return L.shapes[p][0].size() > L.shapes[q][0].size() \
+			or (L.shapes[p][0].size() == L.shapes[q][0].size() and p < q))
+	var right := xs
+	var end := z0
+	var out := {}
+	for i in order:
 		var mn := Vector2i(1 << 20, 1 << 20)
 		var mx := Vector2i(-(1 << 20), -(1 << 20))
 		for c in L.shapes[i][0]:
@@ -1126,15 +1152,41 @@ func _dock_layout(xs: float, maxw: float) -> Dictionary:
 			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
 		var bw := mx.x - mn.x + 1
 		var bd := mx.y - mn.y + 1
-		if x > xs and x + bw > maxw:
-			x = xs
-			z += row_d + 0.55
-			row_d = 0
+		var blocks := []
+		for c in L.shapes[i][0]:
+			var o: Vector2i = (c - mn) * 2
+			blocks.append_array([o, o + Vector2i(1, 0), o + Vector2i(0, 1), o + Vector2i(1, 1)])
+		if bw * 2 > gw:
+			return {}
+		var at := Vector2i(-1, -1)
+		for oz in range(gh - bd * 2):
+			for ox in range(gw - bw * 2 + 1):
+				var ok := true
+				for bl in blocks:
+					if grid[(oz + bl.y) * gw + ox + bl.x] != 0:
+						ok = false
+						break
+				if ok:
+					at = Vector2i(ox, oz)
+					break
+			if at.x >= 0:
+				break
+		if at.x < 0:
+			return {}
+		# mark the piece and a half-cell gap round it
+		for bl in blocks:
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					var gx: int = at.x + bl.x + dx
+					var gz: int = at.y + bl.y + dz
+					if gx >= 0 and gx < gw and gz >= 0 and gz < gh:
+						grid[gz * gw + gx] = 1
+		var x := xs + at.x * 0.5
+		var z := z0 + at.y * 0.5
 		out[i] = [x, z, mn, bw, bd]
 		right = maxf(right, x + bw)
-		x += bw + 0.45
-		row_d = maxi(row_d, bd)
-	return {"slots": out, "right": right, "end": z + row_d - 0.5 + 0.3}
+		end = maxf(end, z + bd)
+	return {"slots": out, "right": right, "end": end - 0.5 + 0.3}
 
 
 func _best_dock_layout() -> Dictionary:
@@ -1147,10 +1199,12 @@ func _best_dock_layout() -> Dictionary:
 	for xs in [0.0, -3.4]:
 		for w in range(4, 34):
 			var lay := _dock_layout(xs, xs + w)
+			if lay.is_empty():
+				continue
 			var x0 := minf(-4.2, xs - 0.7)
 			var x1: float = maxf(float(L.w), lay.right) - 0.2
 			var bw: float = x1 - x0
-			var bd: float = lay.end + 0.1 + 1.6
+			var bd: float = lay.end + 0.1 + 0.95
 			var need: float = maxf(bd, bw / maxf(ra, 0.2))
 			if need < best_need - 0.05:
 				best_need = need
@@ -1212,6 +1266,7 @@ func _build_dock() -> void:
 					blk.material_override = slat
 					blk.position = Vector3(cv.x + bx, 0.04, cv.y + bz)
 					pal.add_child(blk)
+		MeshMerge.merge(pal)
 		static_root.add_child(pal)
 	if dock_slots.is_empty():
 		return
@@ -1292,7 +1347,7 @@ func _set_target(i: int, tf: Transform3D, on_dock: bool) -> void:
 	if not _anims.has(i):
 		n.transform = tf
 		if on_dock and driving:
-			n.position -= lorry_root.position
+			n.transform = lorry_root.transform.affine_inverse() * tf
 
 
 func _animate_dock(delta: float) -> void:
@@ -1309,9 +1364,10 @@ func _animate_dock(delta: float) -> void:
 			piece_nodes[i].transform = to
 			_anims.erase(i)
 	if driving:
+		var inv := lorry_root.transform.affine_inverse()
 		for i in _docked:
 			if _docked[i] and not _anims.has(i):
-				piece_nodes[i].position = (_targets[i] as Transform3D).origin - lorry_root.position
+				piece_nodes[i].transform = inv * (_targets[i] as Transform3D)
 
 
 ## Colour of a piece: its object's colour, else the usual crate tint.
@@ -1587,6 +1643,7 @@ func _build_inspectors() -> void:
 		var root := Node3D.new()
 		var model := _model("inspector_" + str(d.name))
 		model.name = "model"
+		MeshMerge.merge(model)
 		model.scale = Vector3.ONE * 1.25
 		root.add_child(model)
 		# facing marker: a small chevron on the floor in front
@@ -1979,20 +2036,29 @@ func show_trail(history: Array, upto: int, enabled: bool) -> void:
 
 
 ## The lorry drives into the yard and pulls up, nose dipping as it brakes.
+## Where the lorry is on its way in or out. Tweens drive these; _process copies
+## them onto the lorry and counter-moves the dock cargo in the same frame, so
+## the cargo on the floor stays dead still while the lorry rolls past it.
+var drive_offset := Vector3.ZERO
+var drive_tilt := 0.0
+
+
 func drive_in(duration := 2.4) -> void:
 	if reduce_motion or lorry_root == null:
 		return
 	driving = true
 	var start := Vector3(L.w + 26.0, 0, 0)
-	lorry_root.position = start
+	drive_offset = start
+	drive_tilt = 0.0
+	_place_lorry()
 	_start_smoke()
 	if _drive_tween:
 		_drive_tween.kill()
 	_drive_tween = create_tween()
-	_drive_tween.tween_property(lorry_root, "position", Vector3.ZERO, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_drive_tween.tween_property(self, "drive_offset", Vector3.ZERO, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	# brake: pitch the whole lorry forward a touch, then settle
-	_drive_tween.tween_property(lorry_root, "rotation:z", 0.012, 0.12).set_ease(Tween.EASE_OUT)
-	_drive_tween.tween_property(lorry_root, "rotation:z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_property(self, "drive_tilt", 0.012, 0.12).set_ease(Tween.EASE_OUT)
+	_drive_tween.tween_property(self, "drive_tilt", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
 	_drive_tween.tween_callback(_drive_done)
 
 
@@ -2042,9 +2108,11 @@ func drive_out(on_done: Callable, duration := 2.2) -> void:
 		_drive_tween.kill()
 	_drive_tween = create_tween()
 	# take up the load: squat back a touch, then accelerate away
-	_drive_tween.tween_property(lorry_root, "rotation:z", -0.012, 0.25).set_trans(Tween.TRANS_SINE)
-	_drive_tween.tween_property(lorry_root, "position", Vector3(-(L.w + 34.0), 0, 0), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_drive_tween.parallel().tween_property(lorry_root, "rotation:z", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+	drive_offset = Vector3.ZERO
+	drive_tilt = 0.0
+	_drive_tween.tween_property(self, "drive_tilt", -0.012, 0.25).set_trans(Tween.TRANS_SINE)
+	_drive_tween.tween_property(self, "drive_offset", Vector3(-(L.w + 34.0), 0, 0), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_drive_tween.parallel().tween_property(self, "drive_tilt", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
 	_drive_tween.tween_callback(func():
 		leaving = false
 		on_done.call())
@@ -2055,9 +2123,18 @@ func finish_drive() -> void:
 		return
 	if _drive_tween:
 		_drive_tween.kill()
+	drive_offset = Vector3.ZERO
+	drive_tilt = 0.0
 	lorry_root.position = Vector3.ZERO
 	lorry_root.rotation = Vector3.ZERO
 	_drive_done()
+
+
+## Put the lorry where the drive has got to, with a little engine rumble.
+func _place_lorry() -> void:
+	var t := absf(drive_offset.x) + (3.0 if leaving else 0.0)
+	lorry_root.position = drive_offset + Vector3(0, absf(sin(_time * 22.0)) * 0.012 * clampf(t / 6.0, 0.0, 1.0), 0)
+	lorry_root.rotation = Vector3(0, 0, drive_tilt)
 
 
 func _drive_done() -> void:
@@ -2075,9 +2152,7 @@ func _drive_done() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if driving or leaving:
-		# engine rumble while rolling
-		var t := absf(lorry_root.position.x) + (3.0 if leaving else 0.0)
-		lorry_root.position.y = absf(sin(_time * 22.0)) * 0.012 * clampf(t / 6.0, 0.0, 1.0)
+		_place_lorry()
 	_animate_dock(delta)
 	if reduce_motion:
 		return

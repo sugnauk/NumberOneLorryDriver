@@ -11,6 +11,15 @@ var base_size := 10.0
 var pan := Vector3.ZERO
 var spin_yaw := 0.0          # extra turn for showcase sweeps (radians)
 var ease_rate := 9.0         # how quickly the camera follows; lower for slow glides
+## The solving view looks down at 80 degrees rather than straight down, so
+## cargo keeps a little of its sides and height.
+const TOP_PITCH := -80.0
+const ISO_PITCH := -35.0
+## While `steer` is on, the camera's angles follow steer_yaw / steer_pitch
+## exactly (a scripted move such as the level-opening sweep).
+var steer := false
+var steer_yaw := 0.0
+var steer_pitch := 0.0
 var _yaw := deg_to_rad(45.0)
 var _pitch := deg_to_rad(-35.0)
 var _size := 10.0
@@ -92,7 +101,7 @@ func top_size() -> float:
 
 
 func want_pitch() -> float:
-	return deg_to_rad(-89.0) if top_down else deg_to_rad(-35.0)
+	return deg_to_rad(TOP_PITCH) if top_down else deg_to_rad(ISO_PITCH)
 
 
 func rotate_view(step: int) -> void:
@@ -116,9 +125,13 @@ func _process(delta: float) -> void:
 func _apply(k: float) -> void:
 	if cam == null:
 		return
-	var wy := want_yaw()
-	_yaw += wrapf(wy - _yaw, -PI, PI) * k
-	_pitch = lerpf(_pitch, want_pitch(), k)
+	if steer:
+		_yaw = steer_yaw
+		_pitch = steer_pitch
+	else:
+		var wy := want_yaw()
+		_yaw += wrapf(wy - _yaw, -PI, PI) * k
+		_pitch = lerpf(_pitch, want_pitch(), k)
 	var want := base_size
 	if fit.size != Vector3.ZERO:
 		want = fit_size(_yaw, _pitch)

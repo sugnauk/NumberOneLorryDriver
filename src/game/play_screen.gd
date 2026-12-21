@@ -1080,6 +1080,7 @@ func reveal_piece() -> bool:
 func _set_view(top: bool, glide := false) -> void:
 	if showcase_tween:
 		showcase_tween.kill()
+	rig.steer = false
 	rig.spin_yaw = 0.0
 	if glide:
 		rig.ease_rate = 2.6
@@ -1101,23 +1102,47 @@ func _label_view() -> void:
 		topview_btn.text = ("3D" if compact else "3D view") if rig.top_down else ("Top" if compact else "Top view")
 
 
-## Level opening: the lorry arrives in 2.5D with a slow sweep across the cargo
-## laid out on the dock, then the camera glides up to the top view to solve.
+## Level opening: one continuous camera move. The lorry arrives in 2.5D, the
+## camera sweeps once across the cargo laid out on the dock and, without
+## stopping or turning back, tilts up into the top view to solve.
+const SHOWCASE_SECS := 4.8
+const SHOWCASE_YAW0 := 80.0     # degrees; the iso view is 45, the top view 0
+
 func _start_showcase() -> void:
 	rig.top_down = false
 	_sync_walls()
 	_label_view()
-	var hold := 3.4
 	if board.reduce_motion:
-		hold = 1.6
-	else:
-		rig.spin_yaw = -0.45
-		rig.ease_rate = 1.2
-		showcase_tween = create_tween()
-		showcase_tween.tween_property(rig, "spin_yaw", 0.25, hold).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	get_tree().create_timer(hold).timeout.connect(func():
+		get_tree().create_timer(1.6).timeout.connect(func():
+			if is_instance_valid(self) and showcase and mode == "edit":
+				_end_showcase())
+		return
+	rig.steer = true
+	_showcase_at(0.0)
+	showcase_tween = create_tween()
+	showcase_tween.tween_method(_showcase_at, 0.0, 1.0, SHOWCASE_SECS)
+	showcase_tween.finished.connect(func():
 		if is_instance_valid(self) and showcase and mode == "edit":
-			_end_showcase())
+			showcase = false
+			rig.steer = false
+			rig.top_down = true
+			_sync_walls()
+			_label_view())
+
+
+## One point on the opening move, t from 0 to 1: the turn runs the whole way
+## (easing in and out), the tilt up to the top view takes the second half.
+func _showcase_at(t: float) -> void:
+	var turn := 0.5 - 0.5 * cos(PI * t)
+	var u := clampf((t - 0.38) / 0.62, 0.0, 1.0)
+	var tilt := u * u * (3.0 - 2.0 * u)
+	rig.steer_yaw = deg_to_rad(lerpf(SHOWCASE_YAW0, 0.0, turn))
+	rig.steer_pitch = deg_to_rad(lerpf(rig.ISO_PITCH, rig.TOP_PITCH, tilt))
+	# lower the near walls once the view is mostly overhead
+	if tilt > 0.5 and not rig.top_down:
+		rig.top_down = true
+		_sync_walls()
+		_label_view()
 
 
 func _end_showcase() -> void:

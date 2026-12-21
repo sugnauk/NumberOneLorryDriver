@@ -11,9 +11,9 @@ var base_size := 10.0
 var pan := Vector3.ZERO
 var spin_yaw := 0.0          # extra turn for showcase sweeps (radians)
 var ease_rate := 9.0         # how quickly the camera follows; lower for slow glides
-## The solving view looks down at 75 degrees rather than straight down, so
-## cargo keeps a little of its sides and height.
-const TOP_PITCH := -75.0
+## The solving view looks down at 86 degrees, almost straight down, so
+## the grid reads cleanly while cargo keeps a hint of its sides.
+const TOP_PITCH := -86.0
 const ISO_PITCH := -35.0
 ## While `steer` is on, the camera's angles follow steer_yaw / steer_pitch
 ## exactly (a scripted move such as the level-opening sweep).

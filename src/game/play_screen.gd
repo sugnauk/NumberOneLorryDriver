@@ -117,6 +117,7 @@ var pinching := false
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var touch_mode := false            # last pointer input came from a touchscreen
+var finger_down := false           # a finger is on the screen right now
 var focus_piece := -1              # loaded piece showing the floating Rotate / Put back bar
 var press_piece := -1              # loaded piece under a press that may become a drag
 var clear_armed := false           # Clear all waits for a second press
@@ -124,7 +125,7 @@ var undo_btn: Button
 var bar_name: Label
 var clear_btn: Button
 var _focus_key := ""
-const DRAG_LIFT := Vector2(0, -70)  # touch drags hold the piece above the finger
+const DRAG_CLEAR := 64.0             # gap left between a touch-dragged piece and the fingertip
 
 
 func setup(main_node, level_dict: Dictionary, from_editor := false) -> void:
@@ -1873,6 +1874,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _touch(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		touch_mode = true
+		finger_down = event.pressed or touches.size() > 1
 		if event.pressed:
 			touches[event.index] = event.position
 		else:
@@ -1939,7 +1941,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# finish drags (from a hold card or the board) wherever they are released
 	if dragging and left_up:
-		var at: Vector2 = event.position + (DRAG_LIFT if touch_mode else Vector2.ZERO)
+		var at: Vector2 = event.position + _drag_lift()
 		var c: Vector2i = board.pick(rig.cam, at, _full_place())
 		var moved: bool = event.position.distance_to(press_pos) > 12.0
 		dragging = false
@@ -1951,7 +1953,29 @@ func _input(event: InputEvent) -> void:
 				_refresh_hold()
 			get_viewport().set_input_as_handled()
 	elif dragging and event is InputEventMouseMotion:
-		_on_motion(event.position + (DRAG_LIFT if touch_mode else Vector2.ZERO))
+		_on_motion(event.position + _drag_lift())
+
+
+## Touch drags hold the piece above the finger, far enough that the whole
+## piece (not just its middle) sits clear of the fingertip, so you can see
+## where it is going. Mouse drags keep it under the pointer.
+func _drag_lift() -> Vector2:
+	if not (touch_mode or finger_down) or selected < 0:
+		return Vector2.ZERO
+	var cam: Camera3D = rig.cam
+	var shape: Array = L.shapes[mov[selected]][posmod(hand_rot[selected], 4)]
+	var a := _anchor_offset(selected, hand_rot[selected])
+	var mid := Vector3(L.w * 0.5, 0.0, L.h * 0.5)
+	var base := cam.unproject_position(mid)
+	var below := 0.0
+	for v in shape:
+		# the lowest corner of every cell, measured from the anchor cell's centre
+		for corner in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
+			var o: Vector2 = Vector2(v - a) + corner
+			var sp := cam.unproject_position(mid + Vector3(o.x, 0.0, o.y))
+			below = maxf(below, sp.y - base.y)
+	var lift := minf(below + DRAG_CLEAR, get_viewport_rect().size.y * 0.4)
+	return Vector2(0, -maxf(lift, 96.0))
 
 
 func _on_motion(pos: Vector2) -> void:

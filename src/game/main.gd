@@ -190,8 +190,8 @@ func _smoke_touch() -> bool:
 		# (the piece rides a little above the finger so it stays visible)
 		ps._on_card_down(0)
 		ps.press_pos = Vector2(-400, -400)
-		send.call("move", at - ps.DRAG_LIFT)
-		send.call("up", at - ps.DRAG_LIFT)
+		send.call("move", at - ps._drag_lift())
+		send.call("up", at - ps._drag_lift())
 		ok = ps.place[0] != null and ps.focus_piece == 0 and ps.selected == -1
 		ps._update_piece_bar()
 		var vr := Rect2(Vector2.ZERO, ps.get_viewport_rect().size)
@@ -227,8 +227,8 @@ func _smoke_touch() -> bool:
 			Vector3(rect.get_center().x, board.DOCK_Y + 0.3, rect.get_center().y)))
 		var found: int = board.pick_dock(rig.cam, dock_at)
 		send.call("down", dock_at)
-		send.call("move", at - ps.DRAG_LIFT)
-		send.call("up", at - ps.DRAG_LIFT)
+		send.call("move", at - ps._drag_lift())
+		send.call("up", at - ps._drag_lift())
 		print("SMOKE dock pick %d, placed %s" % [found, str(ps.place[0])])
 		ok = ok and found == ps.mov[0] and ps.place[0] != null
 		# hints must work around the player's own (possibly wrong) placement

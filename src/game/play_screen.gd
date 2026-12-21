@@ -609,6 +609,10 @@ func _do_layout() -> void:
 		hold_scroll.custom_minimum_size = Vector2(0, rows * (fit[0] + 8))
 		if compact:
 			free = Rect2(lw + m, top_h, vp.x - lw - 2 * m, vp.y - top_h - bottom_h)
+		else:
+			# the yard runs under the slim top bar, but keep the dock clear of the action bar
+			var bar_h := bar_panel.get_combined_minimum_size().y + m + 12.0
+			free = Rect2(0, top_h * 0.35, vp.x, vp.y - bar_h - top_h * 0.35)
 	bubble.offset_left = m
 	bubble.offset_bottom = bubble_bottom
 	bubble.offset_top = bubble_bottom - 90

@@ -49,6 +49,7 @@ var dock_rects := {}             # piece index -> Rect2 (x, z) around its pallet
 var dock_cells := {}             # piece index -> [Vector2] cell centres of its pallet
 var dock_end := 0.0              # far edge (z) of the dock rows
 var dock_wide := 0.0
+var dock_x0 := 0.0                # left edge (x of the first pallet's centre) of the dock rows
 var bay_rect := Rect2()           # painted cargo bay on the near apron (x, z)
 var held_piece := -1             # picked up off the trailer: hidden while held
 var lifted_piece := -1           # picked up off the dock: raised on its pallet
@@ -246,9 +247,9 @@ func view_center() -> Vector3:
 
 ## What the camera should keep in shot: the cab, the trailer and the cargo dock.
 func fit_box() -> AABB:
-	var x0 := -4.2
+	var x0 := minf(-4.2, dock_x0 - 0.7)
 	var x1 := maxf(float(L.w), dock_wide) - 0.2
-	var z0 := -2.0
+	var z0 := -1.6
 	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
 
@@ -824,7 +825,7 @@ func _build_puddles() -> void:
 		# keep puddles off the trailer and its shadow so the puzzle stays clean
 		if p.x > -2.0 and p.x < L.w + 1.5 and p.z > -2.3 and p.z < L.h + 1.5:
 			continue
-		if dock_end > 0.0 and p.x > -2.0 and p.x < dock_wide + 1.5 and p.z < dock_end + 1.2:
+		if dock_end > 0.0 and p.x > dock_x0 - 2.0 and p.x < dock_wide + 1.5 and p.z < dock_end + 1.2:
 			continue
 		var d := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -1103,15 +1104,18 @@ func _build_pieces() -> void:
 		piece_nodes.append(n)
 		n.visible = false
 
-## Pallets in rows along the near side of the trailer, one per movable piece.
-func _build_dock() -> void:
+## Lay the pallets out in rows on the pavement below the trailer. Rows may
+## run under the cab and out past the trailer: the arrangement is chosen to
+## suit the screen's shape, so the camera can frame lorry and dock as large
+## as possible (wide screens get long shallow rows, phones stay as narrow
+## as the lorry). Everything stays at the same scale.
+func _dock_layout(xs: float, maxw: float) -> Dictionary:
 	var z0 := float(L.h) + 1.5
-	var x := 0.0
+	var x := xs
 	var z := z0
 	var row_d := 0
-	var maxw := maxf(L.w + 2.0, 9.0)
-	var wood := _mat(Color("#9b7449"))
-	var slat := _mat(Color("#7a5634"))
+	var right := xs
+	var out := {}
 	for i in range(L.pieces.size()):
 		if L.pieces[i].fixed:
 			continue
@@ -1122,18 +1126,62 @@ func _build_dock() -> void:
 			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
 		var bw := mx.x - mn.x + 1
 		var bd := mx.y - mn.y + 1
-		if x > 0.0 and x + bw > maxw:
-			x = 0.0
+		if x > xs and x + bw > maxw:
+			x = xs
 			z += row_d + 0.55
 			row_d = 0
-		dock_slots[i] = Transform3D(Basis(), Vector3(x - mn.x, DOCK_Y, z - mn.y))
-		dock_rects[i] = Rect2(x - 0.5, z - 0.5, bw, bd)
-		dock_wide = maxf(dock_wide, x + bw)
+		out[i] = [x, z, mn, bw, bd]
+		right = maxf(right, x + bw)
+		x += bw + 0.45
+		row_d = maxi(row_d, bd)
+	return {"slots": out, "right": right, "end": z + row_d - 0.5 + 0.3}
+
+
+func _best_dock_layout() -> Dictionary:
+	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
+	var ra := vp.x / maxf(vp.y, 1.0)
+	if vp.x < vp.y * 1.05:
+		ra = vp.x / maxf(vp.y * 0.66, 1.0)   # portrait: the note and the action bar take a third
+	var best := {}
+	var best_need := INF
+	for xs in [0.0, -3.4]:
+		for w in range(4, 34):
+			var lay := _dock_layout(xs, xs + w)
+			var x0 := minf(-4.2, xs - 0.7)
+			var x1: float = maxf(float(L.w), lay.right) - 0.2
+			var bw: float = x1 - x0
+			var bd: float = lay.end + 0.1 + 1.6
+			var need: float = maxf(bd, bw / maxf(ra, 0.2))
+			if need < best_need - 0.05:
+				best_need = need
+				best = lay
+				best["xs"] = xs
+	return best
+
+
+func _build_dock() -> void:
+	var z0 := float(L.h) + 1.5
+	var wood := _mat(Color("#9b7449"))
+	var slat := _mat(Color("#7a5634"))
+	var lay := _best_dock_layout()
+	if lay.is_empty():
+		return
+	dock_x0 = lay.xs
+	dock_wide = lay.right
+	for i in lay.slots:
+		var sl: Array = lay.slots[i]
+		var x: float = sl[0]
+		var zz: float = sl[1]
+		var mn: Vector2i = sl[2]
+		var bw: int = sl[3]
+		var bd: int = sl[4]
+		dock_slots[i] = Transform3D(Basis(), Vector3(x - mn.x, DOCK_Y, zz - mn.y))
+		dock_rects[i] = Rect2(x - 0.5, zz - 0.5, bw, bd)
 		# a pallet cut to the piece's own footprint: a deck square and runner
 		# blocks under every cell it covers
 		var cells := []
 		for c in L.shapes[i][0]:
-			cells.append(Vector2(x + c.x - mn.x, z + c.y - mn.y))
+			cells.append(Vector2(x + c.x - mn.x, zz + c.y - mn.y))
 		dock_cells[i] = cells
 		dock_cells0[i] = cells.duplicate()
 		var pal := Node3D.new()
@@ -1165,18 +1213,16 @@ func _build_dock() -> void:
 					blk.position = Vector3(cv.x + bx, 0.04, cv.y + bz)
 					pal.add_child(blk)
 		static_root.add_child(pal)
-		x += bw + 0.45
-		row_d = maxi(row_d, bd)
 	if dock_slots.is_empty():
 		return
-	dock_end = z + row_d - 0.5 + 0.3
+	dock_end = lay.end
 	# painted loading bay under the pallets
 	var bay := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(dock_wide + 0.8, dock_end - z0 + 0.9)
+	pm.size = Vector2(dock_wide - dock_x0 + 0.8, dock_end - z0 + 0.9)
 	bay.mesh = pm
 	bay.material_override = _mat(Color("#4a4742") if not night else Color("#2c2a27"))
-	bay.position = Vector3(dock_wide * 0.5 - 0.5, -1.351, (z0 - 0.75 + dock_end) * 0.5)
+	bay.position = Vector3((dock_x0 + dock_wide) * 0.5 - 0.5, -1.351, (z0 - 0.75 + dock_end) * 0.5)
 	static_root.add_child(bay)
 	bay_rect = Rect2(bay.position.x - pm.size.x * 0.5, bay.position.z - pm.size.y * 0.5, pm.size.x, pm.size.y)
 	# a white box painted round the bay

@@ -55,6 +55,17 @@ func frame_box(box: AABB) -> void:
 	_apply(1.0)
 
 
+## Glide to frame a different box (pan reset, zoom `z`; below 1 crops the
+## box's empty corners), easing from the
+## current view rather than jumping.
+func focus_box(box: AABB, z := 1.0) -> void:
+	fit = box
+	target = box.get_center()
+	target.y = -1.36 + 0.6
+	pan = Vector3.ZERO
+	zoom = z
+
+
 ## Ortho height needed to show the whole fit box at this yaw and pitch in the free part of the screen.
 func fit_size(yaw: float, pitch: float) -> float:
 	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))

@@ -1177,6 +1177,7 @@ func _enter_edit() -> void:
 	_refresh_program(null)
 	if not showcase:
 		_set_view(true)
+		rig.focus_box(board.fit_box())
 	_sync_walls()
 	_msg("")
 	_layout.call_deferred()
@@ -1203,6 +1204,9 @@ func _show_edit_board() -> void:
 	board.held_piece = mov[selected] if selected >= 0 and place[selected] != null else -1
 	board.lifted_piece = mov[selected] if selected >= 0 and place[selected] == null else -1
 	board.lifted_rot = hand_rot[selected] if selected >= 0 else 0
+	# unloaded cargo keeps the last turn it was given
+	for k in range(mov.size()):
+		board.set_dock_rot(mov[k], hand_rot[k])
 	board.show_edit(_full_place(), solid)
 	_update_ghost()
 
@@ -1352,8 +1356,7 @@ func rotate_card(k: int) -> void:
 	hand_rot[k] = posmod(hand_rot[k] + 1, 4)
 	main.sfx("rotate")
 	_refresh_hold()
-	if selected == k:
-		_update_ghost()
+	_show_edit_board()
 
 
 ## Rotate whatever the player is working with: the held piece, else the one
@@ -1533,6 +1536,8 @@ func start_inspection() -> void:
 	mode = "play"
 	showcase = false
 	_set_view(false)
+	# the inspection plays out close up on the lorry, at the 2.5D angle
+	rig.focus_box(board.truck_box(), 0.82)
 	edit_bar.visible = false
 	play_bar.visible = true
 	_layout.call_deferred()

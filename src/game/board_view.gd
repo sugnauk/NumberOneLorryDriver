@@ -53,6 +53,9 @@ var bay_rect := Rect2()           # painted cargo bay on the near apron (x, z)
 var held_piece := -1             # picked up off the trailer: hidden while held
 var lifted_piece := -1           # picked up off the dock: raised on its pallet
 var lifted_rot := 0              # ...and turned the way it will go in
+var dock_rot := {}                # piece -> quarter turns it rests at on its pallet
+var dock_pallets := {}            # piece -> its pallet node
+var dock_cells0 := {}             # piece -> pallet cells before any turn
 var _docked := {}                # piece index -> bool, on the dock as last shown
 var _targets := {}               # piece index -> Transform3D it should rest at
 var _anims := {}                 # piece index -> {from, t}
@@ -248,6 +251,15 @@ func fit_box() -> AABB:
 	var z0 := -2.0
 	var z1 := (dock_end + 0.1) if dock_end > 0.0 else float(L.h) - 0.3
 	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 2.9, z1 - z0))
+
+
+## Just the lorry, cab and trailer: what the inspection camera closes in on.
+func truck_box() -> AABB:
+	var x0 := -4.2
+	var x1 := float(L.w) - 0.2
+	var z0 := -0.9
+	var z1 := float(L.h) - 0.1
+	return AABB(Vector3(x0, -1.36, z0), Vector3(x1 - x0, 1.8, z1 - z0))
 
 
 func view_size() -> Vector2i:
@@ -1123,7 +1135,9 @@ func _build_dock() -> void:
 		for c in L.shapes[i][0]:
 			cells.append(Vector2(x + c.x - mn.x, z + c.y - mn.y))
 		dock_cells[i] = cells
+		dock_cells0[i] = cells.duplicate()
 		var pal := Node3D.new()
+		dock_pallets[i] = pal
 		pal.position.y = -1.36
 		var deck_m := BoxMesh.new()
 		deck_m.size = Vector3(1.0, 0.04, 1.0)
@@ -1176,6 +1190,28 @@ func _build_dock() -> void:
 		line.material_override = paint
 		line.position = bay.position + e[1] + Vector3(0, 0.002, 0)
 		static_root.add_child(line)
+
+
+## Quarter turns about the centre of a piece's dock slot.
+func _dock_turn(i: int, rot: int) -> Transform3D:
+	var r: Rect2 = dock_rects[i]
+	var ctr := Vector3(r.get_center().x, 0, r.get_center().y)
+	return Transform3D(Basis(), ctr) * Transform3D(Basis(Vector3.UP, -rot * PI / 2), Vector3.ZERO) * Transform3D(Basis(), -ctr)
+
+
+## Rest a docked piece (and its pallet) at `rot` quarter turns.
+func set_dock_rot(i: int, rot: int) -> void:
+	rot = posmod(rot, 4)
+	if not dock_pallets.has(i) or int(dock_rot.get(i, 0)) == rot:
+		return
+	dock_rot[i] = rot
+	var t := _dock_turn(i, rot)
+	(dock_pallets[i] as Node3D).transform = Transform3D(Basis(), Vector3(0, -1.36, 0)) * t
+	var cells := []
+	for cv in dock_cells0[i]:
+		var q: Vector3 = t * Vector3(cv.x, 0, cv.y)
+		cells.append(Vector2(q.x, q.z))
+	dock_cells[i] = cells
 
 
 ## The movable piece whose pallet is under the pointer, or -1.
@@ -1592,12 +1628,13 @@ func show_between(a: Dictionary, b: Dictionary, t: float) -> void:
 			if dock_slots.has(i) and i != held_piece:
 				n.visible = true
 				var dt: Transform3D = dock_slots[i]
+				# cargo rests on the dock the way it was last turned; lifted, it
+				# floats up and turns the way it will go in
+				var rot: int = lifted_rot if i == lifted_piece else int(dock_rot.get(i, 0))
 				if i == lifted_piece:
 					dt.origin.y += 0.3
-					var r: Rect2 = dock_rects[i]
-					var ctr := Vector3(r.get_center().x - 0.0, 0, r.get_center().y)
-					var turn := Transform3D(Basis(Vector3.UP, -lifted_rot * PI / 2), Vector3.ZERO)
-					dt = Transform3D(Basis(), ctr) * turn * Transform3D(Basis(), -ctr) * dt
+				if rot != 0:
+					dt = _dock_turn(i, rot) * dt
 				_set_target(i, dt, true)
 				_set_ghostly(i, false)
 			else:

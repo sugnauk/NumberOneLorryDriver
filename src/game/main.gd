@@ -123,6 +123,14 @@ func _automation(args: PackedStringArray) -> void:
 		var path := args[args.find("--shot") + 1]
 		var after := float(args[args.find("--after") + 1]) if "--after" in args else 2.0
 		await get_tree().create_timer(after).timeout
+		if "--noui" in args:
+			# concept art: the 3D scene alone
+			for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				n.visible = false
+			for n in get_tree().root.find_children("*", "Control", true, false):
+				if n.get_parent() is Node3D or n.get_parent() == get_tree().root or not (n.get_parent() is Control):
+					n.visible = false
+			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(path)
 		print("screenshot saved ", path)

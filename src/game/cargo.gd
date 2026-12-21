@@ -22,9 +22,10 @@ const THEMES := {
 	"fair": "Fun fair",
 	"museum": "Natural history museum",
 	"food": "Food market",
+	"gym": "Gym fit-out",
 	"mixed": "Mixed load",
 }
-const THEME_ORDER := ["removals", "music", "garden", "zoo", "boats", "racing", "winter", "curios", "fair", "museum", "food"]
+const THEME_ORDER := ["removals", "music", "garden", "zoo", "boats", "racing", "winter", "curios", "fair", "museum", "food", "gym"]
 
 # canonical footprints, grid cells (x right, y down)
 const FOOTPRINTS := {
@@ -186,6 +187,19 @@ const OBJECTS := {
 	"coffee_pallet": ["Pallet of coffee", "food", "O4", Color("#b8925a")],
 	"banana_boxes": ["Banana boxes", "food", "S4", Color("#f2d43b")],
 	"doughnuts": ["Doughnut trays", "food", "S4", Color("#e88aa8")],
+	"kettlebells": ["Kettlebell set", "gym", "1", Color("#d9372d")],
+	"swiss_ball": ["Swiss ball", "gym", "1", Color("#3fa0e0")],
+	"spin_bike": ["Spin bike", "gym", "I2", Color("#d9372d")],
+	"punch_bag": ["Punch bag", "gym", "I2", Color("#b8261e")],
+	"barbell": ["Loaded barbell", "gym", "I3", Color("#2a6ac0")],
+	"weight_bench": ["Weight bench", "gym", "I3", Color("#c0392b")],
+	"dumbbell_rack": ["Dumbbell rack", "gym", "L3", Color("#1c1d21")],
+	"treadmill": ["Treadmill", "gym", "I4", Color("#2e3135")],
+	"rowing_machine": ["Rowing machine", "gym", "I4", Color("#9aa3ab")],
+	"squat_rack": ["Squat rack", "gym", "L4", Color("#1c1d21")],
+	"cable_machine": ["Cable crossover", "gym", "T4", Color("#3a3d42")],
+	"boxing_ring": ["Boxing ring", "gym", "O4", Color("#e8e2d2")],
+	"gym_mats": ["Gym floor mats", "gym", "S4", Color("#2a6ac0")],
 }
 
 const BOXES := ["boxes_a", "boxes_b", "boxes_c"]

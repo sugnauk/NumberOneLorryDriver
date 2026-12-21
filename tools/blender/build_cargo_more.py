@@ -252,41 +252,6 @@ def flamingos():
             gsph(x, y + s * 0.07, z + 0.03, 0.05, pd, (1.4, 0.3, 0.6))                       # folded wings
 
 
-def python_tank():
-    gbox(-0.45, -0.38, 3.45, 0.38, 0.0, 0.08, M("#2a2d33", 0.5))        # base
-    for y in (-0.38, 0.35):                                              # lid frame rails only
-        gbox(-0.45, y, 3.45, y + 0.03, 0.5, 0.54, M("#2a2d33", 0.5))
-    for k in range(9):                                                   # a few lid bars
-        x = -0.4 + k * 0.475
-        gbox(x - 0.01, -0.38, x + 0.01, 0.38, 0.52, 0.54, M("#5a5e66", 0.5, 0.4))
-    for y in (-0.38, 0.35):
-        gbox(-0.45, y, 3.45, y + 0.03, 0.08, 0.12, M("#2a2d33", 0.5))
-    for x in (-0.45, 3.42):
-        gbox(x, -0.38, x + 0.03, 0.38, 0.08, 0.5, M("#2a2d33", 0.5))
-    for x in (0.55, 1.5, 2.45):                                          # frame posts on the glass edges only
-        for y in (-0.38, 0.35):
-            gbox(x - 0.015, y, x + 0.015, y + 0.03, 0.08, 0.5, M("#2a2d33", 0.5))
-    gbox(-0.42, -0.36, 3.42, 0.36, 0.08, 0.1, M(SAND, 0.9))              # sand
-    for x in (0.3, 1.7, 3.0):                                            # glass glints on the corners
-        gbox(x, 0.365, x + 0.25, 0.37, 0.38, 0.4, M("#e8f8ff", 0.05, 0, 0.6))
-    # snake: big S-curves of spheres, yellow with brown blotches
-    pts = []
-    for k in range(46):
-        t = k / 45
-        pts.append((-0.2 + t * 3.4, math.sin(t * math.tau * 1.6) * 0.18))
-    for k, (x, y) in enumerate(pts):
-        r = 0.08 if 4 < k < 40 else 0.08 * (min(k, 45 - k) / 5 + 0.3)
-        gsph(x, y, 0.17, r, M("#e8c860" if k % 4 else "#8a6236", 0.4), (1.3, 1, 0.9))
-    hx, hy = pts[-1]
-    gsph(hx + 0.08, hy, 0.18, 0.07, M("#e8c860", 0.4), (1.5, 1, 0.8))
-    for s in (-1, 1):
-        gsph(hx + 0.12, hy + s * 0.04, 0.22, 0.012, M(BLACK))
-    gbox(hx + 0.16, hy - 0.005, hx + 0.24, hy + 0.005, 0.17, 0.175, M("#d9473f"))   # tongue
-    gbox(1.0, -0.3, 1.4, 0.0, 0.1, 0.24, M("#8a6a4a", 0.9), 0.04)        # log
-    gcyl_x(2.0, 2.4, -0.15, 0.15, 0.06, M("#6a4a30", 0.9), 12)
-    gbox(0.0, 0.37, 0.4, 0.38, 0.3, 0.45, M(WHITE, 0.9))                 # "MONTY" tag
-    gcyl(3.2, -0.2, 0.06, 0.1, 0.16, M("#3f7fd0", 0.3))                  # water bowl
-
 
 def giraffe_crate():
     """Giraffe lying in a straw-lined crate, long neck curving out over the foot to a cushion."""
@@ -815,26 +780,6 @@ def fuel_rig():
     gcyl(-0.3, 0.34, 0.015, 0.34, 0.4, M(BLACK, 0.4), 8)
 
 
-def tool_chest():
-    red = M("#d9473f", 0.3, 0.3)
-    gbox(-0.42, -0.38, 1.42, 0.38, 0.1, 0.74, red, 0.03)
-    for k in range(6):                                                    # drawers
-        z = 0.14 + k * 0.1
-        gbox(-0.38, 0.38, 1.38, 0.39, z, z + 0.08, M("#c0392b", 0.3, 0.3))
-        gbox(-0.3, 0.39, 1.3, 0.41, z + 0.055, z + 0.07, chrome())
-    gbox(-0.44, -0.4, 1.44, 0.4, 0.74, 0.76, M("#3a3d44", 0.6))             # rubber top
-    for x, y in ((-0.35, -0.3), (-0.35, 0.3), (1.35, -0.3), (1.35, 0.3)):   # castors
-        gcyl_y(y - 0.025, y + 0.025, x, 0.05, 0.05, M(BLACK, 0.6), 12)
-        gbox(x - 0.03, y - 0.04, x + 0.03, y + 0.04, 0.07, 0.1, chrome())
-    gcyl_y(-0.3, 0.3, 1.5, 0.55, 0.02, chrome())                            # side handle
-    # tools left on top
-    gbox(0.0, -0.2, 0.4, -0.15, 0.76, 0.78, chrome())                       # spanner
-    gcyl(0.42, -0.175, 0.04, 0.76, 0.78, chrome())
-    gbox(0.6, 0.0, 0.9, 0.06, 0.76, 0.8, M("#f2c84b", 0.4))                 # screwdriver
-    gbox(0.9, 0.02, 1.05, 0.04, 0.77, 0.79, chrome())
-    gbox(1.1, -0.25, 1.35, 0.1, 0.76, 0.84, M("#3f7fd0", 0.4), 0.02)        # wheel gun case
-    gbox(-0.3, 0.1, -0.05, 0.3, 0.76, 0.77, M(WHITE, 0.9))                  # setup sheet
-
 
 def front_wing():
     """Spare front wing on a padded stand: curved multi-element planes, endplates, nose stub."""
@@ -1240,10 +1185,10 @@ def kerbs():
         move(o, (1.65 + k * 0.03, -0.3 - k * 0.06, 0))
 
 
-OBJECTS = [parrot_cage, tortoise, penguins, crocodile, flamingos, python_tank, giraffe_crate, meerkats,
+OBJECTS = [parrot_cage, tortoise, penguins, crocodile, flamingos, giraffe_crate, meerkats,
            elephant, monkey_frame,
            outboard, anchor, jet_ski, dinghy, buoys, speedboat, sail_dinghy, swan_pedalo, hovercraft, jetty,
-           tyre_stack, fuel_rig, tool_chest, front_wing, engine, chassis, tyre_warmers, podium, kart, kerbs]
+           tyre_stack, fuel_rig, front_wing, engine, chassis, tyre_warmers, podium, kart, kerbs]
 
 
 def main(only):

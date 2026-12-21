@@ -740,100 +740,10 @@ def coffee_pallet():
         gbox(1.17, 1.455, 1.4 - k * 0.04, 1.46, 0.25 - k * 0.035, 0.26 - k * 0.035, M(BLACK))
 
 
-def sausages():
-    """String of butcher's sausages snaking along an S of marble slab."""
-    ctrl = [(2.38, 0.0, 0), (1.6, 0.05, 0), (1.1, 0.25, 0), (0.95, 0.75, 0), (0.45, 1.0, 0), (-0.38, 1.0, 0)]
-    flat = [p[:2] for p in smooth_path(ctrl, 120)]
-    along(flat, -0.38, 0.38, 0.0, 0.05, M("#e8e6e0", 0.15))                                 # marble slab
-    for i in range(0, len(flat), 7):                                                     # veining
-        x, y = flat[i]
-        a, b = _lateral(flat, i, -0.3), _lateral(flat, i + 3 if i + 3 < len(flat) else i, 0.25)
-        tube([(a[0], a[1], 0.05), (x, y, 0.051), (b[0], b[1], 0.05)], 0.003, M("#a8a8b0", 0.3), ring=4)
-    along(flat, -0.3, 0.3, 0.05, 0.055, M("#f4ecdc", 0.8))                                   # butcher's paper
-    n = len(flat)
-    links = 10
-    per = n // links
-    for k in range(links):
-        seg = flat[k * per + 1:(k + 1) * per]
-        m = len(seg)
-        if m < 3:
-            continue
-        rad = [0.015 + 0.06 * math.sin(math.pi * j / (m - 1)) ** 0.5 for j in range(m)]
-        pts = [(x, y, 0.055 + rad[j] * 0.9) for j, (x, y) in enumerate(seg)]
-        tube(pts, rad, M(("#b8603a", "#a8502a")[k % 2], 0.25), ring=14, sz=0.9)
-        for j in range(2, m - 2, 3):                                                     # herb flecks
-            T, S, U = _frame2(pts, j)
-            q = _off(pts[j], (U, rad[j] * 0.85), (S, (rnd(j, k) - 0.5) * rad[j]))
-            gsph(q[0], q[1], q[2], 0.005, M("#3a5a2a", 0.6))
-        q = _off(pts[m // 2], (_frame2(pts, m // 2)[2], rad[m // 2] * 0.88), (_frame2(pts, m // 2)[1], rad[m // 2] * 0.3))
-        gsph(q[0], q[1], q[2], rad[m // 2] * 0.35, M("#e8a080", 0.05, 0, 0.3), (2.2, 0.6, 0.2))     # glossy shine
-        a = seg[-1]
-        b = flat[min(n - 1, (k + 1) * per + 1)]
-        tube([(a[0], a[1], 0.066), (b[0], b[1], 0.066)], 0.008, M("#c87a5a", 0.4), ring=6)       # twisted link
-        gtorus((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.066, 0.01, 0.004, M("#f2e8d8", 0.8), 10)  # string tie
-    for i in (20, 60, 100):                                                              # rosemary sprigs
-        x, y = _lateral(flat, i, 0.22)
-        tube([(x - 0.08, y, 0.06), (x + 0.08, y + 0.02, 0.06)], 0.004, M("#5a4a2a"), ring=4)
-        for k in range(8):
-            cone_to((x - 0.07 + k * 0.02, y + 0.01, 0.06), (x - 0.07 + k * 0.02 + 0.01, y + (0.04 if k % 2 else -0.03), 0.062), 0.006,
-                    M("#3a6a3a", 0.7))
-    gcyl(2.3, 0.3, 0.04, 0.05, 0.07, M("#c8ccd2", 0.2, 0.9), 16)                               # butcher's hook base
-    tube([(2.3, 0.3, 0.07), (2.3, 0.3, 0.3), (2.34, 0.3, 0.36), (2.38, 0.3, 0.3)], 0.008, M("#c8ccd2", 0.15, 0.95), ring=8)
-    price_tag(-0.3, 0.75, 0.05)
-
-
-def eel():
-    """Conger eel laid along an S of crushed ice: ribbon fin, gaping mouth."""
-    ctrl = [(2.38, 0.0, 0), (1.6, 0.05, 0), (1.1, 0.25, 0), (0.95, 0.75, 0), (0.45, 1.0, 0), (-0.38, 1.0, 0)]
-    flat = [p[:2] for p in smooth_path(ctrl, 100)]
-    along(flat, -0.38, 0.38, 0.0, 0.05, M("#b8bec6", 0.3, 0.3))                             # steel tray
-    along(flat, -0.35, 0.35, 0.05, 0.07, M("#eef8fb", 0.3))                                  # ice bed
-    for s in (-1, 1):
-        along(flat, s * 0.38 - 0.02, s * 0.38 + 0.02, 0.0, 0.11, M("#c8ccd2", 0.25, 0.3))
-    for i in range(0, len(flat), 2):                                                     # crushed ice along it
-        for k in range(3):
-            x, y = _lateral(flat, i, (rnd(i, k) - 0.5) * 0.6)
-            s = 0.02 + 0.015 * rnd(i, k + 2)
-            o = gbox(x - s, y - s, x + s, y + s, 0.05, 0.05 + s * 1.3, M((ICE, "#e8f6fb")[k % 2], 0.05, 0.1), 0.005)
-            rot_z(o, rnd(i, k + 4) * 90)
-    n = len(flat)
-    rad = [0.015 + 0.105 * math.sin(min(1.0, (i / (n - 1)) * 1.3) * math.pi / 2) for i in range(n)]
-    pts = [(x, y, 0.08 + rad[i] * 0.6) for i, (x, y) in enumerate(flat)]
-    tube(pts, rad, M("#3a4450", 0.2, 0.3), ring=18, sz=0.7)
-    tube([_off(p, (_frame2(pts, i)[2], -rad[i] * 0.2), (_frame2(pts, i)[1], rad[i] * 0.2)) for i, p in enumerate(pts)][3:-3],
-         [r * 0.75 for r in rad[3:-3]], M("#d8dce0", 0.2, 0.5), ring=12, sz=0.6)           # pale belly side
-    fin = [_off(p, (_frame2(pts, i)[2], rad[i] * 0.68)) for i, p in enumerate(pts)][2:-12]
-    tube(fin, 0.008, M("#3a4450", 0.3), ring=6, sz=3.0)                                    # ribbon dorsal fin
-    tube([_off(p, (_frame2(pts, i)[1], -rad[i] * 0.7)) for i, p in enumerate(pts)][2:-30], 0.006, M("#3a4450", 0.3), ring=6, sz=2.5)
-    for i in range(6, n - 10, 4):                                                        # lateral line pores
-        q = _off(pts[i], (_frame2(pts, i)[2], rad[i] * 0.6), (_frame2(pts, i)[1], rad[i] * 0.4))
-        gsph(q[0], q[1], q[2], 0.004, M(WHITE, 0.3))
-    h = pts[-1]
-    T, S, U = _frame2(pts, n - 1)
-    R = rad[-1]
-    head = [h, _off(h, (T, 0.06), (U, 0.005)), _off(h, (T, 0.12), (U, -0.005)), _off(h, (T, 0.16), (U, -0.012))]
-    tube(head, [R, R * 0.9, R * 0.6, R * 0.2], M("#3a4450", 0.2, 0.3), ring=18, sz=0.7)
-    for s_ in (-1, 1):
-        e = _off(h, (T, 0.08), (S, s_ * R * 0.5), (U, R * 0.45))
-        gsph(e[0], e[1], e[2], 0.022, M("#c8d0d8", 0.1))
-        e2 = _off(e, (U, 0.008), (T, 0.006))
-        gsph(e2[0], e2[1], e2[2], 0.012, M(BLACK, 0.05))
-        f0 = _off(h, (T, -0.04), (S, s_ * R * 0.8))
-        gprism([f0[:2], _off(f0, (T, -0.05), (S, s_ * 0.07))[:2], _off(f0, (T, 0.02), (S, s_ * 0.05))[:2]], h[2] - 0.01, h[2],
-               M("#2a323c", 0.3))                                                           # pectoral fins
-    m0 = _off(h, (T, 0.15), (U, -R * 0.3))
-    gsph(m0[0], m0[1], m0[2], R * 0.35, M("#8a3a3a", 0.4), (1.2, 1.2, 0.5))                   # gaping mouth
-    for k in range(5):
-        for s_ in (-1, 1):
-            q = _off(h, (T, 0.1 + k * 0.012), (S, s_ * R * 0.25), (U, -R * 0.1))
-            cone_to(q, _off(q, (U, -0.018)), 0.003, M(WHITE, 0.3))
-    lemon_half(-0.25, 0.75, 0.05, 0.035)
-    parsley(-0.2, 1.25, 0.06)
-    price_tag(2.25, 0.3, 0.05)
 
 
 OBJECTS = [coffee_sack, rice_sack, flour_sack, veg_crate, fish_box, fish_tray, tuna, market_barrow, rice_stack,
-           swordfish, checkout, manta_ray, prize_pumpkin, coffee_pallet, sausages, eel]
+           swordfish, checkout, manta_ray, prize_pumpkin, coffee_pallet]
 
 
 def main(only):

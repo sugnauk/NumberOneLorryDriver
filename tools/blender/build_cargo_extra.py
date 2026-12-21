@@ -1448,39 +1448,6 @@ def rocket_ride():
     gbox(0.1, 0.3, 0.2, 0.305, 0.27, 0.3, M(BLACK))
 
 
-def corner_bar():
-    """Corner bar round the L: padded front, beer pumps, optics, stools tucked in."""
-    path = corner_path((1.45, -0.1), (-0.1, -0.1), 0.3, (-0.1, 1.45), 0.08)
-    along(path, -0.22, 0.22, 0.0, 0.42, M("#3a2a20", 0.4))                                # bar body
-    along(path, 0.2, 0.24, 0.05, 0.4, M(VELVET, 0.6))                                    # padded front
-    for i in range(0, len(path) - 1, 3):
-        along(path[i:i + 2], 0.235, 0.245, 0.08, 0.38, M("#6a1a22", 0.6))                  # buttons
-    along(path, -0.26, 0.28, 0.42, 0.47, M("#5a2a14", 0.15))                              # top
-    along(path, 0.24, 0.3, 0.1, 0.13, M(BRASS, 0.25, 0.9))                                # foot rail
-    # behind the bar: back shelf with bottles along the outside edge
-    back = corner_path((1.45, -0.38), (-0.38, -0.38), 0.15, (-0.38, 1.45), 0.08)
-    along(back, -0.05, 0.05, 0.0, 0.62, M("#3a2a20", 0.4))
-    cols = ["#2f5a3a", "#8a4a1a", "#c8a040", "#3a3d6a", "#e8e6e0", "#8a1a2a"]
-    for i in range(1, len(back) - 1, 2):
-        x, y = _lateral(back, i, 0.1)
-        gcyl(x, y, 0.03, 0.62 - 0.17, 0.62, M(cols[i % 6], 0.1, 0.2), 10)
-        gcyl(x, y, 0.012, 0.62, 0.68, M(cols[i % 6], 0.1, 0.2), 8)
-    # pumps and taps along the bar top
-    for i in range(3, len(path) - 2, 6):
-        x, y = path[i]
-        gcyl(x, y, 0.025, 0.47, 0.6, M(BRASS, 0.25, 0.9), 12)
-        gcyl(x, y, 0.018, 0.6, 0.72, M((BLACK, "#e8dcc0", RED)[i % 3], 0.3), 10)
-    for i in (6, 20):                                                                    # pint glasses
-        x, y = _lateral(path, i, 0.12)
-        gcyl(x, y, 0.035, 0.47, 0.58, M("#c87a2a", 0.05, 0.1), 12)
-        gcyl(x, y, 0.036, 0.56, 0.58, M(WHITE, 0.6), 12)
-    gbox(0.15, -0.05, 0.35, 0.05, 0.47, 0.49, M("#e8e0d0", 0.6))                             # bar towel
-    for i in (5, 15, 26):                                                                # stools
-        x, y = _lateral(path, i, 0.38)
-        gcyl(x, y, 0.015, 0.0, 0.3, chrome(), 8)
-        gcyl(x, y, 0.08, 0.3, 0.34, M(VELVET, 0.6), 16)
-        gtorus(x, y, 0.12, 0.05, 0.008, chrome(), 12)
-
 
 def quarter_pipe():
     """Corner quarter-pipe skate ramp: one smooth curved transition wrapping the L, coping and deck."""
@@ -1860,31 +1827,6 @@ def longboard():
         gbox(x - 0.04, 0.26, x + 0.04, 0.33, 0.12, 0.17, chrome())
 
 
-def beehive():
-    """National beehive: stacked boxes, roof, frames peeking, bees on the landing."""
-    gbox(-0.38, -0.38, 0.38, 0.38, 0.0, 0.12, M(WOOD_D, 0.8))                                # stand
-    gbox(-0.42, -0.42, 0.42, 0.42, 0.12, 0.15, M(WOOD, 0.7))                                 # floor
-    gbox(-0.42, 0.3, 0.42, 0.46, 0.12, 0.14, M(WOOD, 0.7))                                    # landing board
-    for k, (z0, z1, c) in enumerate(((0.15, 0.36, "#f2e6c8"), (0.36, 0.5, "#e8d8b0"), (0.5, 0.64, "#f2e6c8"))):
-        gbox(-0.38, -0.38, 0.38, 0.38, z0, z1, M(c, 0.7), 0.01)
-        for s in (-1, 1):
-            gbox(-0.2, s * 0.385 - 0.01, 0.2, s * 0.385 + 0.01, (z0 + z1) / 2 - 0.02, (z0 + z1) / 2 + 0.02, M(WOOD_D, 0.7))
-    gbox(-0.15, 0.38, 0.15, 0.39, 0.15, 0.18, M(BLACK, 0.5))                                 # entrance
-    gprism([(-0.44, -0.44), (0.44, -0.44), (0.44, 0.44), (-0.44, 0.44)], 0.64, 0.68, M(STEEL, 0.4, 0.6))
-    gprism([(-0.4, -0.4), (0.4, -0.4), (0.4, 0.4), (-0.4, 0.4)], 0.68, 0.72, M("#c8ccd2", 0.3, 0.7))
-    gsph(0.0, 0.0, 0.73, 0.08, M(BRASS, 0.3, 0.8), (1, 1, 0.3))
-    for k in range(9):                                                                   # bees
-        x = -0.3 + (k * 0.37) % 0.6
-        y = 0.35 + (k % 3) * 0.04
-        z = 0.15 + (k % 4) * 0.12
-        gsph(x, y + 0.08, z, 0.018, M(YELLOW, 0.4), (1.4, 1, 1))
-        gsph(x + 0.012, y + 0.08, z, 0.008, M(BLACK), (1, 1.2, 1.2))
-        gsph(x, y + 0.08, z + 0.015, 0.012, M(WHITE, 0.1), (1, 1.5, 0.3))
-    gcyl(0.3, -0.28, 0.06, 0.15, 0.24, M(STEEL, 0.4, 0.6), 16)                                # smoker
-    gcone(0.3, -0.28, 0.06, 0.02, 0.24, 0.32, M(STEEL, 0.4, 0.6), 16)
-    gbox(-0.42, -0.2, -0.38, 0.0, 0.3, 0.45, M(YELLOW, 0.4))                                 # honey label
-    gcyl(-0.25, 0.42, 0.04, 0.0, 0.1, M("#e8a020", 0.1, 0, 0.2), 12)                          # honey jar
-
 
 def golf_buggy():
     """Golf buggy with canopy, bag of clubs on the back."""
@@ -1969,9 +1911,9 @@ OBJECTS = [ski_boots, snowboard, skis, rink_corner, bobsleigh, toboggan_bend, sn
            diving_helmet, armour, telescope, phone_box, traffic_light, grandfather_clock, coffin, torpedo,
            stuffed_shark, pew, pommel_horse, shop_counter, totem_pole, lamppost, dinosaur, pipe_organ, biplane,
            balloon_basket, submarine, sea_serpent,
-           jukebox, gumball, candyfloss, arcade, dodgem, bowling_lane, rocket_ride, corner_bar, quarter_pipe,
+           jukebox, gumball, candyfloss, arcade, dodgem, bowling_lane, rocket_ride, quarter_pipe,
            inflatable_snake, coaster_car, kiddie_jet, bouncy_castle, teacup, water_slide, dragon_costume,
-           surfboard, kayak, longboard, beehive, golf_buggy]
+           surfboard, kayak, longboard, golf_buggy]
 
 
 def main(only):

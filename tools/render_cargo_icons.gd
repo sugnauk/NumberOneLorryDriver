@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a straight-down picture of every cargo model onto its canonical footprint,
 ## for the hold cards. Run with a display:
-##   xvfb-run -a godot --path . --rendering-driver opengl3 --script res://tools/render_cargo_icons.gd
+##   xvfb-run -a godot --path . --rendering-driver opengl3 --script res://tools/render_cargo_icons.gd [-- ids...]
 
 const Cargo = preload("res://src/game/cargo.gd")
 const PX := 96  # pixels per grid cell
@@ -13,10 +13,13 @@ var frame := 0
 var current := ""
 
 func _init() -> void:
+	var only := OS.get_cmdline_user_args()
 	for id in Cargo.OBJECTS:
-		jobs.append([id, Cargo.FOOTPRINTS[Cargo.OBJECTS[id][2]]])
+		if only.is_empty() or id in only:
+			jobs.append([id, Cargo.FOOTPRINTS[Cargo.OBJECTS[id][2]]])
 	for id in Cargo.BOXES:
-		jobs.append([id, [Vector2i(0, 0)]])
+		if only.is_empty() or id in only:
+			jobs.append([id, [Vector2i(0, 0)]])
 	vp = SubViewport.new()
 	vp.transparent_bg = true
 	vp.own_world_3d = true
